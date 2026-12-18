@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test: YouTube home</title>
+<style>
+  body { margin: 0; padding: 70px 20px 20px; font: 14px Roboto, system-ui, sans-serif; background: #fff; color: #0f0f0f; }
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  ytd-rich-item-renderer { display: block; }
+  .thumb { height: 90px; border-radius: 10px; background: #e5e5e5; }
+  #video-title { font-weight: 600; margin: 6px 0 2px; display: block; }
+  .chan { color: #606060; font-size: 12px; }
+  ytd-rich-shelf-renderer { display: block; margin: 20px 0; padding: 10px; background: #fde; }
+  ytd-guide-entry-renderer { display: block; }
+</style>
+</head>
+<body>
+  <nav><ytd-guide-entry-renderer><a title="Home">Home</a></ytd-guide-entry-renderer><ytd-guide-entry-renderer><a title="Shorts">Shorts (should be hidden)</a></ytd-guide-entry-renderer></nav>
+  <ytd-browse page-subtype="home"><div id="grid"></div>
+    <ytd-rich-shelf-renderer is-shorts>SHORTS SHELF (should be hidden)</ytd-rich-shelf-renderer>
+  </ytd-browse>
+  <script>
+    const vids = [
+      ['Easy Cantonese Wonton Noodle Soup Recipe', 'The Woks of Life'],
+      ['10 Minute Morning Yoga Stretch', 'Yoga With Adriene'],
+      ['Swan Lake Act 2 – Royal Ballet', 'Royal Opera House'],
+      ['I Tried Every Fast Food Burger Ranked', 'Random Reviewer'],
+      ['Watercolor Landscape for Beginners', 'Art with Sarah'],
+      ['Why Do Cats Purr? Explained', 'SciShow'],
+      ['Top 10 Craziest Car Crashes 2026', 'CrashTV'],
+      ['Taylor Swift Red Carpet Interview', 'E! News'],
+      ['NBA Highlights: Lakers vs Celtics', 'NBA'],
+      ['Debussy – Clair de Lune (Piano)', 'Rousseau'],
+      ['Minecraft Hardcore Day 100', 'GamerGuy'],
+      ['Leather Wallet Pattern Walkthrough', 'Maker Studio'],
+      ['Prank Gone Wrong!!!', 'PrankBros'],
+      ['How Dim Sum Is Made in Hong Kong', 'Insider Food'],
+      ['Stock Market Crash Explained', 'Finance Daily'],
+      ['Cozy Lofi Beats to Study To', 'Lofi Girl']
+    ];
+    document.getElementById('grid').innerHTML = vids.map(([t, c]) =>
+      `<ytd-rich-item-renderer><div class="thumb"></div><a id="video-title">${t}</a><span class="chan">${c} · 1.2M views</span></ytd-rich-item-renderer>`).join('');
+  </script>
+  <script>window.ANM = { DEV_FORCE_YOUTUBE: true };</script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/youtube-cats.js"></script>
+  <script src="../content/ads.js"></script>
+  <script src="../content/youtube.js"></script>
+  <script>
+    ANM.loadSettings().then((s) => ANM.YouTube.start({ ...s, ytCustomWords: 'leather' }));
+  </script>
+</body>
+</html>

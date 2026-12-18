@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test: YouTube ads</title>
+<style>
+  body { margin: 0; padding: 20px; background: #fff; font: 14px system-ui; color: #0f0f0f; }
+  #movie_player { position: relative; width: 640px; height: 360px; background: #000; color: #fff; display: grid; place-items: center; }
+  #movie_player video { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .ytp-skip-ad-button { position: absolute; right: 10px; bottom: 50px; display: none; }
+  .ad-showing .ytp-skip-ad-button { display: block; }
+  .feed { display: flex; gap: 12px; margin-top: 16px; }
+  .feed > * { display: block; width: 150px; height: 90px; background: #eee; padding: 8px; }
+</style>
+</head>
+<body>
+  <div id="movie_player" class="html5-video-player">
+    <video></video>
+    <span id="label">Your video</span>
+    <button class="ytp-skip-ad-button">Skip</button>
+  </div>
+  <p><button id="startAd">Start a fake ad</button> <button id="endAd">End ad</button></p>
+  <div class="feed">
+    <ytd-rich-item-renderer>Real video tile</ytd-rich-item-renderer>
+    <ytd-ad-slot-renderer>AD TILE (should be hidden)</ytd-ad-slot-renderer>
+    <ytd-rich-item-renderer>Real video tile</ytd-rich-item-renderer>
+  </div>
+  <script>
+    // Stand-in for a real ad video: 30 seconds long, remembers seeks and skip clicks.
+    const player = document.getElementById('movie_player');
+    const v = player.querySelector('video');
+    let t = 0;
+    Object.defineProperty(v, 'duration', { get: () => 30 });
+    Object.defineProperty(v, 'currentTime', { get: () => t, set: (x) => { t = x; } });
+    window.log = { skipClicks: 0 };
+    player.querySelector('.ytp-skip-ad-button').addEventListener('click', () => log.skipClicks++);
+    document.getElementById('startAd').onclick = () => { t = 0; player.classList.add('ad-showing'); };
+    document.getElementById('endAd').onclick = () => player.classList.remove('ad-showing');
+  </script>
+
+  <script>window.ANM = { DEV_BASE: '../', DEV_FORCE_YOUTUBE: true };</script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/ambient.js"></script>
+  <script src="../shared/reminder-screen.js"></script>
+  <script src="../content/ads.js"></script>
+  <script src="../content/popups.js"></script>
+  <script src="../content/google.js"></script>
+  <script src="../content/video.js"></script>
+  <script src="../content/reminders.js"></script>
+  <script src="../content/main.js"></script>
+</body>
+</html>

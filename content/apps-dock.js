@@ -1,0 +1,230 @@
+// Pinned apps dock: a small stack of round site icons on the edge of every page. Click one to jump to
+// that site's tab (in whatever window it's in), or open it if it isn't open. Faded means not open, a
+// badge shows unread counts the site puts in its tab title, and a ring marks the one you're on.
+// Drag it to move it up or down the edge, or across to the other side; it stays where you leave it.
+// ⌘/Ctrl-click or middle-click a circle opens an extra tab of that app. When some app tabs are in
+// other windows, a small button under the circles brings them all into this window.
+// Its look can differ from Browser Buddy's theme (Settings → Pinned apps). The background (apps.js)
+// keeps it up to date. Chrome doesn't let extensions draw on its own pages (new tab, settings, the
+// Web Store, PDFs); the toolbar popup and ⌥1–⌥4 cover those.
+var ANM = globalThis.ANM || (globalThis.ANM = {});
+
+ANM.AppsDock = {
+  async start() {
+    if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+    this.settings = await ANM.loadSettings();
+    this.state = null;
+    this.render();
+    if (this.hasRuntime()) {
+      chrome.runtime.onMessage.addListener((msg) => {
+        if (msg && msg.type === 'appsState') { this.state = msg.apps; this.render(); }
+      });
+      this.refresh();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
+    }
+    ANM.onSettingsChanged((next) => { this.settings = next; this.render(); this.refresh(); });
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.render());
+  },
+
+  hasRuntime() {
+    return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id;
+  },
+
+  refresh() {
+    if (!this.hasRuntime()) return;
+    try {
+      chrome.runtime.sendMessage({ type: 'appsState' }).then((apps) => { if (Array.isArray(apps)) { this.state = apps; this.render(); } }).catch(() => {});
+    } catch (e) {}
+  },
+
+  apps() {
+    const s = this.settings;
+    if (!s.appsOn) return [];
+    const live = new Map((this.state || []).map((a) => [a.id, a]));
+    return (s.apps || []).filter((a) => ANM.parseSitePattern(a.url)).slice(0, 8)
+      .map((a) => ({ ...a, ...(live.get(a.id) || {}), name: a.name, url: a.url }));
+  },
+
+  icon(url) {
+    if (this.hasRuntime()) return chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(url) + '&size=64';
+    try { return new URL(url).origin + '/favicon.ico'; } catch (e) { return ''; }
+  },
+
+  render() {
+    const apps = this.apps();
+    const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!apps.length || fullscreen) { if (this.host) this.host.style.display = 'none'; return; }
+    if (!this.host) {
+      this.host = document.createElement('anm-apps-dock');
+      this.root = this.host.attachShadow({ mode: 'open' });
+      this.root.innerHTML = `<style>${this.CSS}</style><nav class="dock" aria-label="Pinned apps"></nav>`;
+      document.documentElement.appendChild(this.host);
+      this.wireDrag(this.root.querySelector('.dock'));
+    }
+    if (this.dragging) return; // don't move it out from under the pointer
+    const s = this.settings;
+    const theme = ANM.lookTheme(s.appsTheme, s);
+    // Leave room for the pop-up dock's tab when it's on the same side.
+    const shared = s.popupMode === 'dock' && (s.dockSide || 'right') === (s.appsSide || 'right');
+    const y = typeof s.appsY === 'number' ? Math.min(0.95, Math.max(0.05, s.appsY)) : null;
+    this.host.setAttribute('style', ANM.themeVars(theme) + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
+    this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
+    const nav = this.root.querySelector('.dock');
+    const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, a.open, a.unread, a.here, a.elsewhere, (a.icon || '').length]));
+    if (sig === this.sig) return;
+    this.sig = sig;
+    nav.innerHTML = '';
+    apps.forEach((a, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'app' + (a.open ? ' open' : '') + (a.here ? ' here' : '');
+      const status = a.here ? ' (you are here)' : a.open ? '' : ' (not open: opens it)';
+      const unread = a.unread ? `, ${a.unread} unread` : '';
+      b.setAttribute('aria-label', `${a.name}${unread}${status}`);
+      b.title = `${a.name}${unread}${status}${i < 4 ? `  ·  ⌥${i + 1}` : ''}\n⌘-click for a new tab · drag to move`;
+      const letter = ANM.escapeHTML((a.name || '?').trim().charAt(0).toUpperCase());
+      // The app's own kept icon (never one with an unread number on it), else Chrome's icon cache.
+      b.innerHTML = `<span class="face"><img alt="" src="${ANM.escapeHTML(a.icon || this.icon(a.url))}"><i class="letter">${letter}</i></span>`
+        + (a.unread ? `<b class="badge">${a.unread > 99 ? '99+' : a.unread}</b>` : '');
+      const img = b.querySelector('img');
+      // Chrome's icon cache answers sites it hasn't seen with a plain grey globe (16×16); use the letter then.
+      img.addEventListener('load', () => { if (a.icon || img.naturalWidth > 16 || !this.hasRuntime()) b.classList.add('has-icon'); });
+      img.addEventListener('error', () => img.remove());
+      b.addEventListener('click', (e) => {
+        if (this.justDragged) { this.justDragged = false; return; }
+        if (e.metaKey || e.ctrlKey || e.shiftKey) this.openNew(a);
+        else this.open(a);
+      });
+      b.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); this.openNew(a); } });
+      b.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll on middle-click
+      nav.appendChild(b);
+    });
+    // Some app tabs are in other windows: one button brings them all here.
+    const away = apps.filter((a) => a.elsewhere);
+    if (away.length) {
+      const g = document.createElement('button');
+      g.type = 'button';
+      g.className = 'gather';
+      const label = `Bring my apps to this window (${away.map((a) => a.name).join(', ')} ${away.length === 1 ? 'is' : 'are'} in another window)`;
+      g.title = label;
+      g.setAttribute('aria-label', label);
+      g.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="7.5" width="9.5" height="9.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 3l6.2 6.2M9.6 4.8v4.6H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      g.addEventListener('click', () => { if (this.justDragged) { this.justDragged = false; return; } this.gather(); });
+      nav.appendChild(g);
+    }
+  },
+
+  gather() {
+    if (!this.hasRuntime()) return;
+    try { chrome.runtime.sendMessage({ type: 'appsGather' }).then(() => this.refresh()).catch(() => {}); } catch (e) {}
+  },
+
+  // An extra tab of the app, on purpose (it's left alone by the one-tab rule).
+  openNew(a) {
+    if (this.hasRuntime()) {
+      try { chrome.runtime.sendMessage({ type: 'oneTabOpen', url: a.url }).catch(() => {}); return; } catch (e) {}
+    }
+    window.open(a.url, '_blank');
+  },
+
+  // Drag anywhere on the dock (a circle too: a click only counts if it didn't move). It follows the
+  // pointer, then settles on whichever side you let go nearer to, at that height.
+  wireDrag(nav) {
+    let start = null;
+    // Once pressed, follow the pointer anywhere on the page (it leaves the dock straight away).
+    const move = (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      if (!this.dragging) {
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+        this.dragging = true;
+        this.host.classList.add('dragging');
+      }
+      e.preventDefault();
+      const box = nav.getBoundingClientRect();
+      const y = Math.min(window.innerHeight - box.height / 2 - 6, Math.max(box.height / 2 + 6, e.clientY));
+      const x = Math.min(window.innerWidth - box.width / 2 - 6, Math.max(box.width / 2 + 6, e.clientX));
+      this.host.style.top = y + 'px';
+      this.host.style.left = (x - box.width / 2) + 'px';
+      this.host.style.right = 'auto';
+    };
+    const end = (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      start = null;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+      if (!this.dragging) return;
+      this.dragging = false;
+      this.justDragged = true; // the click that ends a drag isn't a click on a circle
+      setTimeout(() => { this.justDragged = false; }, 300);
+      this.host.classList.remove('dragging');
+      const r = this.host.getBoundingClientRect();
+      const side = r.left + r.width / 2 < window.innerWidth / 2 ? 'left' : 'right';
+      const appsY = Math.round(((r.top + r.height / 2) / window.innerHeight) * 1000) / 1000;
+      this.host.style.left = '';
+      this.host.style.right = '';
+      this.settings = { ...this.settings, appsSide: side, appsY };
+      this.sig = null;
+      this.render();
+      ANM.saveSettings({ appsSide: side, appsY });
+    };
+    nav.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', end, true);
+      window.addEventListener('pointercancel', end, true);
+    });
+    // No native image/text dragging getting in the way.
+    nav.addEventListener('dragstart', (e) => e.preventDefault());
+  },
+
+  open(a) {
+    if (a.here) return;
+    if (this.hasRuntime()) {
+      try { chrome.runtime.sendMessage({ type: 'appOpen', id: a.id }).catch(() => {}); return; } catch (e) {}
+    }
+    window.open(a.url, '_blank');
+  },
+
+  CSS: `
+    :host { all: initial; position: fixed; top: 50%; z-index: 2147483200; transform: translateY(-50%); font-family: var(--anm-font); }
+    :host(.shared) { top: 30%; }
+    :host(.right) { right: 10px; }
+    :host(.left) { left: 10px; }
+    .dock { display: flex; flex-direction: column; gap: 8px; padding: 7px; border-radius: 999px;
+      background: color-mix(in srgb, var(--anm-surface) 82%, transparent); border: 1px solid var(--anm-border);
+      box-shadow: 0 6px 22px rgba(0,0,0,.14); backdrop-filter: blur(8px); transition: transform .25s ease, opacity .25s ease; }
+    :host(.tuck.right) .dock { transform: translateX(calc(100% - 8px)); opacity: .55; }
+    :host(.tuck.left) .dock { transform: translateX(calc(-100% + 8px)); opacity: .55; }
+    :host(.tuck) .dock:hover, :host(.tuck) .dock:focus-within, :host(.dragging) .dock { transform: none; opacity: 1; }
+    .dock { touch-action: none; }
+    :host(.dragging) .dock { cursor: grabbing; box-shadow: 0 14px 36px rgba(0,0,0,.24); transition: none; }
+    :host(.dragging) .app { cursor: grabbing; }
+    :host(.dragging) .app .face { transform: none; }
+    .app { all: unset; position: relative; width: 38px; height: 38px; cursor: pointer; border-radius: 50%; display: block; }
+    .face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+      background: var(--anm-soft); transition: transform .15s ease, box-shadow .15s ease; }
+    .app:hover .face { transform: scale(1.1); }
+    .app:active .face { transform: scale(.94); }
+    .app:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    img { width: 24px; height: 24px; display: none; }
+    .app.has-icon img { display: block; }
+    .letter { font: 800 16px/1 var(--anm-font); font-style: normal; color: var(--anm-ink); }
+    .app.has-icon .letter { display: none; }
+    .app.here .face { box-shadow: 0 0 0 2.5px var(--anm-accent); }
+    .app:not(.open) .face { opacity: .6; }
+    .app:not(.open):hover .face { opacity: 1; }
+    .gather { all: unset; box-sizing: border-box; width: 38px; height: 30px; margin-top: -2px; padding-top: 6px; display: grid; place-items: center; cursor: pointer;
+      color: var(--anm-muted); border-top: 1px solid var(--anm-border); }
+    .gather svg { width: 18px; height: 18px; transition: transform .15s ease; }
+    .gather:hover { color: var(--anm-ink); }
+    .gather:hover svg { transform: translate(1px, 1px) scale(1.08); }
+    .gather:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; border-radius: 8px; }
+    .badge { position: absolute; top: -4px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
+      background: #e5484d; color: #fff; font: 700 10.5px/17px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--anm-surface); }
+    @media (prefers-reduced-motion: reduce) { .dock, .face { transition: none; } }
+    @media print { :host { display: none !important; } }`
+};
+
+ANM.AppsDock.start();

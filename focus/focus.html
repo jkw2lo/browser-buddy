@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Time · Browser Buddy</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="focus.css">
+</head>
+<body>
+  <div class="wrap viz-root">
+    <header class="top">
+      <span class="art" id="art"></span>
+      <div class="title">
+        <h1>Your time</h1>
+        <p id="subtitle">Where your browsing time went</p>
+      </div>
+      <div class="segmented" id="period" role="radiogroup" aria-label="Period">
+        <button role="radio" data-p="today" aria-checked="true">Today</button>
+        <button role="radio" data-p="yesterday" aria-checked="false">Yesterday</button>
+        <button role="radio" data-p="week" aria-checked="false">Last 7 days</button>
+      </div>
+    </header>
+
+    <p class="off-note" id="offNote" hidden>Time tracking is off. Turn it on in <a href="../options/options.html">settings</a> to start collecting.</p>
+
+    <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="ytTitle">
+        <h2 id="ytTitle">YouTube</h2>
+        <p class="sub" id="ytSub"></p>
+        <div class="stack" id="ytStack" role="img"></div>
+        <ul class="legend" id="ytLegend"></ul>
+      </section>
+
+      <section class="card" aria-labelledby="limitsTitle">
+        <h2 id="limitsTitle">Today's limits</h2>
+        <div id="limits"></div>
+      </section>
+
+      <section class="card wide" aria-labelledby="weekTitle">
+        <h2 id="weekTitle">Active time, last 7 days</h2>
+        <div class="week" id="week"></div>
+      </section>
+
+      <section class="card wide" aria-labelledby="sitesTitle">
+        <h2 id="sitesTitle">Top sites</h2>
+        <ol class="sites" id="sites"></ol>
+      </section>
+    </div>
+
+    <footer class="foot">
+      <span>🔒 Everything here is stored only on this computer.</span>
+      <button id="clear" type="button">Clear history</button>
+    </footer>
+  </div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="focus.js"></script>
+</body>
+</html>

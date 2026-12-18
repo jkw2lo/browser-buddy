@@ -1,0 +1,152 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Buddy",
+  "version": "1.0.0",
+  "description": "A calmer, tidier web: hides ads and pop-ups, tames YouTube, keeps sites to one tab, pins your favourite apps, and gently tracks your time.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Browser Buddy",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "options_page": "options/options.html",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "declarativeNetRequest",
+    "activeTab",
+    "alarms",
+    "idle",
+    "favicon"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "rules/ad-domains.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/page-guard.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "content/yt-prune.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "shared/settings.js",
+        "shared/themes.js",
+        "shared/ui.js",
+        "shared/ambient.js",
+        "shared/reminder-screen.js",
+        "shared/youtube-cats.js",
+        "content/ads.js",
+        "content/popups.js",
+        "content/google.js",
+        "content/video.js",
+        "content/reminders.js",
+        "content/youtube.js",
+        "content/yt-focus.js",
+        "content/tab-note.js",
+        "content/apps-dock.js",
+        "content/main.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "_favicon/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ],
+      "extension_ids": [
+        "*"
+      ]
+    }
+  ],
+  "commands": {
+    "app-1": {
+      "suggested_key": {
+        "default": "Alt+1",
+        "mac": "Alt+1"
+      },
+      "description": "Jump to pinned app 1"
+    },
+    "app-2": {
+      "suggested_key": {
+        "default": "Alt+2",
+        "mac": "Alt+2"
+      },
+      "description": "Jump to pinned app 2"
+    },
+    "app-3": {
+      "suggested_key": {
+        "default": "Alt+3",
+        "mac": "Alt+3"
+      },
+      "description": "Jump to pinned app 3"
+    },
+    "app-4": {
+      "suggested_key": {
+        "default": "Alt+4",
+        "mac": "Alt+4"
+      },
+      "description": "Jump to pinned app 4"
+    },
+    "app-5": {
+      "description": "Jump to pinned app 5"
+    },
+    "app-6": {
+      "description": "Jump to pinned app 6"
+    },
+    "app-7": {
+      "description": "Jump to pinned app 7"
+    },
+    "app-8": {
+      "description": "Jump to pinned app 8"
+    },
+    "app-9": {
+      "description": "Jump to pinned app 9"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Chrome writes this when the unpacked extension is loaded
+_metadata/
+
+# Packaged builds
+*.zip
+*.crx
+*.pem

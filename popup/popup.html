@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Browser Buddy</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <span class="art" id="art"></span>
+    <div class="brand">
+      <h1>Browser Buddy</h1>
+      <p id="status">Keeping things tidy</p>
+    </div>
+    <label class="switch" title="Turn Browser Buddy on or off everywhere">
+      <input type="checkbox" id="enabled">
+      <span class="track"><span class="thumb"></span></span>
+    </label>
+  </header>
+
+  <nav class="apps-row" id="appsRow" aria-label="Your pinned apps" hidden></nav>
+  <button class="reload gather-apps" id="gatherApps" hidden>Bring my apps to this window</button>
+
+  <section class="card site">
+    <div class="site-row">
+      <div>
+        <div class="eyebrow">This site</div>
+        <div class="host" id="host">—</div>
+      </div>
+      <label class="switch small" title="Pause Browser Buddy on this site">
+        <input type="checkbox" id="siteOn">
+        <span class="track"><span class="thumb"></span></span>
+      </label>
+    </div>
+    <button class="reload" id="reload" hidden>Reload page to apply</button>
+    <button class="reload another" id="anotherTab" hidden>Open another tab of this site</button>
+    <button class="reload another" id="addApp" hidden>＋ Add this site to my pinned apps</button>
+  </section>
+
+  <section class="card site focus-card">
+    <div class="site-row">
+      <div>
+        <div class="eyebrow">YouTube Focus</div>
+        <div class="host" id="focusLabel">Off</div>
+      </div>
+      <label class="switch small" title="Turn YouTube Focus on or off">
+        <input type="checkbox" id="ytFocusOn">
+        <span class="track"><span class="thumb"></span></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="stats" id="stats">
+    <div class="stat"><b id="sAds">0</b><span>ads hidden</span></div>
+    <div class="stat"><b id="sPopups">0</b><span>pop-ups caught</span></div>
+    <div class="stat"><b id="sSponsored">0</b><span>sponsored moved</span></div>
+  </section>
+  <p class="lifetime" id="lifetime"></p>
+  <p class="next-reminder" id="nextReminder" hidden></p>
+  <button class="today-time" id="todayTime" hidden></button>
+
+  <section class="themes">
+    <div class="eyebrow">Theme</div>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <button class="customize" id="customize">Customize everything →</button>
+
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

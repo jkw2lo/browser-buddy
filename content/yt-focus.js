@@ -1,0 +1,1565 @@
+// YouTube Focus: with it on, youtube.com's home page (and its search results page) are covered by a
+// calm screen, so looking for something to put on doesn't turn into scrolling.
+//  - Search: a plain search bar, no suggestions; results come a few at a time ("show others"),
+//    with a cap on how many sets one search gets.
+//  - Roulette: 1–6 random picks from your home feed (or your calm-mode topics), a big "Hit me"
+//    button for new ones, and only so many spins an hour. The picks stay put across reloads, so
+//    reloading the page isn't a free spin.
+//  - Saved: videos you starred ☆, with "Play all" / "Shuffle" as a temporary YouTube playlist.
+//  - Every card has a small ⊘ to never see that channel again (here and on regular YouTube).
+// It can have its own look (Settings → YouTube Focus → Look), separate from Browser Buddy's theme.
+// Video pages: by default a "clean player" (just the video on a calm page, with a slim Focus bar:
+// back, title, channel, ⊘). Otherwise "Up next" and end-of-video suggestions are hidden (optional).
+// When a video ends, a 10-second ring counts down and then goes back to Focus search (unless a
+// playlist you started has more to play).
+var ANM = globalThis.ANM || (globalThis.ANM = {});
+
+ANM.YTFocus = {
+  HOUR: 3600e3,
+  ROULETTE_KEY: 'ytRoulette',
+  OPEN_KEY: 'anm-focus-open',      // sessionStorage: which tab to open on the way back (after a video ends)
+  END_SECONDS: 10,
+  SAVED_KEY: 'ytSaved',           // chrome.storage.local: your starred videos
+  SEARCH_KEY: 'anm-focus-search', // sessionStorage: the last search, so Back from a video returns to it
+  HINT_KEY: 'anm-yt-focus',       // localStorage: lets the next page load cover the home page right away
+  PLAYER_HINT_KEY: 'anm-yt-focus-player', // …and lay out a video page as the clean player right away
+
+  /* ---------- start-up and routing ---------- */
+
+  // Runs as soon as the script loads (document_start), before settings are read: if Focus was on last
+  // time, cover the page now so YouTube's home feed never flashes up.
+  early() {
+    if (!this.isYouTube() || window.top !== window) return;
+    let hint = null;
+    try { hint = localStorage.getItem(this.HINT_KEY); } catch (e) {}
+    this.injectStyle();
+    if (hint === 'on' && this.pageFor(location.pathname)) document.documentElement.setAttribute('data-anm-focus', 'early');
+    let playerHint = null;
+    try { playerHint = JSON.parse(localStorage.getItem(this.PLAYER_HINT_KEY) || 'null'); } catch (e) {}
+    if (playerHint && playerHint.bg) document.documentElement.style.setProperty('--anm-fp-bg', playerHint.bg);
+    if (playerHint && playerHint.ink) document.documentElement.style.setProperty('--anm-fp-ink', playerHint.ink);
+    if (hint === 'on' && playerHint && playerHint.on && this.isWatchPage()) {
+      document.documentElement.setAttribute('data-anm-focus-player', '');
+      // Never leave the page hidden, whatever happens.
+      setTimeout(() => document.documentElement.setAttribute('data-anm-fp-ready', ''), 6000);
+    }
+    // YouTube's keyboard shortcuts ("/" jumps to its search box, k / space play…) listen on the
+    // document. Keys typed into the Focus screen stop here, before YouTube sees them. This listener
+    // is added before YouTube's own, so it runs first; typing itself isn't affected.
+    for (const type of ['keydown', 'keypress', 'keyup']) {
+      window.addEventListener(type, (e) => {
+        if (this.host && e.target === this.host && this.visible) {
+          e.stopImmediatePropagation();
+          if (e.type === 'keydown' && e.key === 'Escape' && this.mode === 'search') this.clearSearch();
+        }
+        if (this.bar && e.target === this.bar && this.barShown) e.stopImmediatePropagation();
+        if (this.endHost && this.endTimer) {
+          if (e.type === 'keydown' && e.key === 'Escape') this.cancelEndRing();
+          if (e.target === this.endHost) e.stopImmediatePropagation();
+        }
+      }, true);
+    }
+  },
+
+  isYouTube() {
+    return ANM.DEV_FORCE_YOUTUBE || /(^|\.)youtube\.com$/.test(location.hostname);
+  },
+
+  pageFor(path) {
+    if (ANM.DEV_FOCUS_PAGE) return ANM.DEV_FOCUS_PAGE === 'watch' ? null : ANM.DEV_FOCUS_PAGE; // dev/yt-focus-test.html
+    if (path === '/' || path === '') return 'home';
+    if (path === '/results') return 'results';
+    return null;
+  },
+
+  isWatchPage() {
+    return ANM.DEV_FOCUS_PAGE ? ANM.DEV_FOCUS_PAGE === 'watch' : location.pathname === '/watch';
+  },
+
+  start(settings) {
+    if (!this.isYouTube() || window.top !== window || this.started) return;
+    this.started = true;
+    this.settings = settings;
+    this.search = this.restoreSearch();
+    this.peek = false;
+    this.saved = [];
+    this.loadSaved().then((list) => { this.saved = list; this.refreshSaved(); });
+    if (ANM.hasChromeStorage) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes[this.SAVED_KEY]) { this.saved = changes[this.SAVED_KEY].newValue || []; this.refreshSaved(); }
+      });
+    }
+    this.route();
+    window.addEventListener('yt-navigate-finish', () => this.route());
+    window.addEventListener('popstate', () => setTimeout(() => this.route(), 0));
+    // Autoplay moving on to the next video updates the page's data; keep the bar's title in step.
+    window.addEventListener('yt-page-data-updated', () => { if (this.barShown) this.updateBar(); });
+    this.watchEnds();
+    // Fullscreen is YouTube's own: the clean-player layout steps aside while it's on.
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.routePlayer());
+    ANM.onSettingsChanged((next) => this.onSettings(next));
+  },
+
+  onSettings(next) {
+    const before = this.settings;
+    this.settings = next;
+    const looks = before.theme !== next.theme || before.ytFocusTheme !== next.ytFocusTheme;
+    if (looks && this.root) this.applyTheme();
+    if (looks && this.bar) this.applyBarTheme();
+    if (this.bar && before.ytFocusBarHide !== next.ytFocusBarHide) { this.bar.classList.remove('open'); this.setTucked(false); this.startTuckTimer(); }
+    if (this.root && JSON.stringify(ANM.focusChips(before)) !== JSON.stringify(ANM.focusChips(next))) this.renderChips();
+    if (before.ytFocusMode !== next.ytFocusMode) this.peek = false;
+    this.route({ settingsChanged: true, before });
+  },
+
+  route(opts = {}) {
+    const s = this.settings, html = document.documentElement;
+    html.toggleAttribute('data-anm-focus-watch', !!(s.ytFocusOn && (s.ytFocusHideWatchRecs || s.ytFocusCleanPlayer)));
+    try { localStorage.setItem(this.HINT_KEY, s.ytFocusOn ? 'on' : 'off'); } catch (e) {}
+    this.routePlayer();
+    const page = s.ytFocusOn ? this.pageFor(location.pathname) : null;
+    if (!page) { this.hide(); return; }
+    if (this.peek) { this.hide(true); return; }
+    this.show(page, opts);
+  },
+
+  /* ---------- the clean player (video pages) ---------- */
+
+  // Video pages while Focus is on: only YouTube's own player, framed on a calm page in your theme,
+  // with a slim bar above it. It's YouTube's real player (not an embed), so every video plays,
+  // including ones that block embedding (lots of music), mixes, live streams, and Premium.
+  routePlayer() {
+    const s = this.settings, html = document.documentElement;
+    const watch = this.isWatchPage();
+    if (!watch) this.fullPage = false; // "Full page" lasts until you leave video pages
+    const want = !!(s.ytFocusOn && s.ytFocusCleanPlayer);
+    const theme = ANM.focusTheme(s), bg = theme.colors.bg, ink = theme.colors.muted;
+    try { localStorage.setItem(this.PLAYER_HINT_KEY, JSON.stringify({ on: want, bg, ink })); } catch (e) {}
+    const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const on = want && watch && !this.fullPage && !fullscreen;
+    const was = html.hasAttribute('data-anm-focus-player');
+    html.toggleAttribute('data-anm-focus-player', on);
+    if (on) { html.style.setProperty('--anm-fp-bg', bg); html.style.setProperty('--anm-fp-ink', ink); this.whenPlayerReady(); }
+    else html.setAttribute('data-anm-fp-ready', ''); // nothing to wait for (and never hide the page)
+    // The player sizes itself on window resize; nudge it after the layout changes.
+    if (was !== on) [60, 400].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
+    if (want && watch && !fullscreen) this.showBar();
+    else this.hideBar();
+  },
+
+  // Opening a video loads YouTube's whole page, which first paints a grey outline of its usual
+  // layout. Until the player itself is there, only the calm background, the bar and a small
+  // spinner show; then the player fades in.
+  whenPlayerReady() {
+    const html = document.documentElement;
+    if (html.hasAttribute('data-anm-fp-ready')) return;
+    const started = Date.now();
+    clearInterval(this.readyTimer);
+    const check = () => {
+      const p = document.querySelector('ytd-watch-flexy #movie_player');
+      const r = p && p.getBoundingClientRect();
+      if ((r && r.width > 100 && r.height > 60) || Date.now() - started > 5000) {
+        clearInterval(this.readyTimer);
+        window.dispatchEvent(new Event('resize'));
+        setTimeout(() => html.setAttribute('data-anm-fp-ready', ''), 40); // let the player take its new size first
+      }
+    };
+    this.readyTimer = setInterval(check, 80);
+    check();
+  },
+
+  // Like a laptop dock: after a while (Settings → YouTube Focus) the bar slides away, and comes
+  // back while the pointer is near the top of the window (or a key focuses it).
+  armTuck() {
+    if (this.tuckArmed) return;
+    this.tuckArmed = true;
+    const r = this.barRoot, host = this.bar;
+    const open = () => { clearTimeout(this.tuckClose); host.classList.add('open'); };
+    const close = () => { clearTimeout(this.tuckClose); this.tuckClose = setTimeout(() => host.classList.remove('open'), 900); };
+    host.addEventListener('pointerenter', open);
+    host.addEventListener('pointerleave', close);
+    r.addEventListener('focusin', open);
+    r.addEventListener('focusout', close);
+    // Until it tucks away, using the bar starts the countdown again.
+    const restart = () => { if (!host.classList.contains('tucked')) this.startTuckTimer(); };
+    host.addEventListener('pointerdown', restart);
+    r.addEventListener('focusin', restart);
+  },
+
+  // Tucked away: the bar slides up and the video re-centres in the whole window.
+  setTucked(on) {
+    if (this.bar) this.bar.classList.toggle('tucked', on);
+    document.documentElement.toggleAttribute('data-anm-fp-tucked', on);
+  },
+
+  startTuckTimer() {
+    clearTimeout(this.tuckTimer);
+    const secs = +this.settings.ytFocusBarHide || 0;
+    if (!this.bar) return;
+    if (!secs) { this.setTucked(false); return; }
+    this.tuckTimer = setTimeout(() => this.setTucked(true), secs * 1000);
+  },
+
+  showBar() {
+    if (!this.bar) {
+      this.bar = document.createElement('anm-yt-focus-bar');
+      const root = this.barRoot = this.bar.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>${this.BAR_CSS}</style>
+        <div class="bar" role="banner">
+          <button type="button" class="back" title="Back to YouTube Focus"><span aria-hidden="true">←</span> Focus</button>
+          <div class="info"><div class="t"></div><div class="c"></div></div>
+          <button type="button" class="save" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="save-label">Save</span></button>
+          <button type="button" class="nope" hidden></button>
+          <button type="button" class="full" title="Show YouTube's full video page (comments, description, Up next)">Full page</button>
+        </div>
+        <span class="handle" aria-hidden="true"></span>
+        <button type="button" class="pill" title="Back to the clean player">🎯 Clean player</button>`;
+      root.querySelector('.back').addEventListener('click', () => { location.href = '/'; });
+      root.querySelector('.full').addEventListener('click', () => { this.fullPage = true; this.routePlayer(); });
+      root.querySelector('.pill').addEventListener('click', () => { this.fullPage = false; this.routePlayer(); });
+      root.querySelector('.nope').addEventListener('click', () => this.barExclude());
+      root.querySelector('.save').addEventListener('click', () => { if (this.barVideo) this.toggleSave(this.barVideo); });
+      this.applyBarTheme();
+      document.documentElement.appendChild(this.bar);
+    }
+    const first = !this.barShown;
+    this.barShown = true;
+    this.bar.style.display = '';
+    this.armTuck();
+    if (first) this.startTuckTimer();
+    this.bar.classList.toggle('collapsed', !!this.fullPage);
+    this.updateBar();
+    // The title and channel arrive a moment after a navigation.
+    clearTimeout(this.barTimer);
+    this.barTimer = setTimeout(() => this.updateBar(), 900);
+  },
+
+  hideBar() {
+    this.barShown = false;
+    if (this.bar) this.bar.style.display = 'none';
+  },
+
+  applyBarTheme() {
+    this.bar.setAttribute('style', ANM.themeVars(ANM.focusTheme(this.settings)) + (this.barShown ? '' : 'display:none;'));
+  },
+
+  // What's playing, from YouTube's (hidden) video details.
+  watchInfo() {
+    const q = (sel) => document.querySelector(sel);
+    const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+    const title = clean((q('ytd-watch-metadata #title h1') || {}).textContent) || clean(document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, ''));
+    const chLink = q('ytd-watch-metadata #owner ytd-channel-name a, ytd-watch-metadata ytd-channel-name a, #upload-info #channel-name a');
+    const href = chLink ? chLink.getAttribute('href') || '' : '';
+    const name = clean(chLink && chLink.textContent);
+    const channel = name ? { name } : null;
+    if (channel && href.startsWith('/@')) channel.handle = decodeURIComponent(href.slice(1).split(/[/?]/)[0]);
+    if (channel && href.startsWith('/channel/')) channel.id = href.slice(9).split(/[/?]/)[0];
+    const id = new URLSearchParams(location.search).get('v') || '';
+    return { id, title, channel };
+  },
+
+  updateBar() {
+    if (!this.barRoot) return;
+    const r = this.barRoot, info = this.watchInfo();
+    r.querySelector('.t').textContent = info.title;
+    r.querySelector('.c').textContent = info.channel ? info.channel.name : '';
+    this.barChannel = info.channel;
+    this.barVideo = info.id && info.title ? { id: info.id, href: '/watch?v=' + info.id, title: info.title, channel: info.channel, meta: '', length: '' } : null;
+    const save = r.querySelector('.save'), on = !!(info.id && this.isSaved(info.id));
+    save.hidden = !this.barVideo;
+    save.classList.toggle('on', on);
+    save.setAttribute('aria-pressed', String(on));
+    save.querySelector('.save-label').textContent = on ? 'Saved' : 'Save';
+    save.title = on ? 'Remove from your saved videos' : 'Save to your YouTube Focus saved videos';
+    const nope = r.querySelector('.nope');
+    nope.hidden = !info.channel;
+    if (!info.channel) return;
+    const excluded = ANM.ytIsExcluded(this.settings.ytExcludedChannels, info.channel);
+    nope.classList.toggle('done', excluded);
+    nope.innerHTML = excluded ? 'Not suggesting them · <u>Undo</u>'
+      : `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+    nope.title = excluded ? `Suggest ${info.channel.name} again` : `Don't suggest ${info.channel.name} again`;
+    nope.setAttribute('aria-label', nope.title);
+  },
+
+  async barExclude() {
+    const ch = this.barChannel;
+    if (!ch) return;
+    const list = this.settings.ytExcludedChannels || [];
+    const next = ANM.ytIsExcluded(list, ch)
+      ? list.filter((e) => !ANM.ytIsExcluded([e], ch))
+      : [...list, { name: ch.name, ...(ch.id ? { id: ch.id } : {}), ...(ch.handle ? { handle: ch.handle } : {}) }];
+    this.settings = { ...this.settings, ytExcludedChannels: next };
+    this.updateBar();
+    await ANM.saveSettings({ ytExcludedChannels: next });
+  },
+
+  /* ---------- back to Focus when a video ends ---------- */
+
+  watchEnds() {
+    // Media events don't bubble, but they can be caught on the way down.
+    document.addEventListener('ended', (e) => {
+      if (e.target instanceof HTMLMediaElement) setTimeout(() => this.onVideoEnded(), 250);
+    }, true);
+    // Replaying, or going to another video, calls it off.
+    document.addEventListener('play', (e) => { if (e.target instanceof HTMLMediaElement) this.cancelEndRing(); }, true);
+    window.addEventListener('yt-navigate-start', () => this.cancelEndRing());
+  },
+
+  onVideoEnded() {
+    const s = this.settings;
+    if (!s.ytFocusOn || !s.ytFocusEndReturn || !this.isWatchPage() || this.endTimer) return;
+    // The video itself ended (not an ad, which plays in the same <video>).
+    const p = document.querySelector('#movie_player');
+    if (!p || !p.classList.contains('ended-mode') || p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) return;
+    if (this.playlistContinues()) return;
+    // Stop YouTube's own "Up next" countdown so it doesn't jump to another video meanwhile.
+    const cancel = document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button');
+    if (cancel) cancel.click();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    this.showEndRing();
+  },
+
+  // In a playlist (e.g. Play all from Saved), keep going until its last video, or forever if it loops.
+  playlistContinues() {
+    if (!new URLSearchParams(location.search).get('list')) return false;
+    const panel = document.querySelector('ytd-playlist-panel-renderer');
+    if (!panel) return true; // can't tell: let it carry on
+    if (panel.querySelector('[aria-label="Loop playlist"][aria-pressed="true"], ytd-playlist-loop-button-renderer [aria-pressed="true"]')) return true;
+    const m = ((panel.querySelector('.index-message') || {}).textContent || '').replace(/[,.\s]/g, '').match(/(\d+)\/(\d+)/);
+    if (m) return +m[1] < +m[2];
+    const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer')];
+    const at = items.findIndex((i) => i.hasAttribute('selected'));
+    return at >= 0 && at < items.length - 1;
+  },
+
+  showEndRing() {
+    if (!this.endHost) {
+      this.endHost = document.createElement('anm-yt-focus-end');
+      const root = this.endRoot = this.endHost.attachShadow({ mode: 'open' });
+      root.innerHTML = `<style>${this.END_CSS}</style>
+        <div class="scrim"></div>
+        <div class="card" role="alertdialog" aria-labelledby="end-t" aria-describedby="end-d">
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 80 80"><circle class="track" cx="40" cy="40" r="34"/><circle class="prog" cx="40" cy="40" r="34"/></svg>
+            <b class="n"></b>
+          </div>
+          <p class="t" id="end-t">That's the end of the video</p>
+          <p class="d" id="end-d">Back to Focus search in <span class="secs"></span> s</p>
+          <div class="btns">
+            <button type="button" class="now">Go now</button>
+            <button type="button" class="stay">Stay here</button>
+          </div>
+        </div>`;
+      root.querySelector('.now').addEventListener('click', () => this.goToFocusSearch());
+      root.querySelector('.stay').addEventListener('click', () => this.cancelEndRing());
+      root.querySelector('.scrim').addEventListener('click', () => this.cancelEndRing());
+      document.documentElement.appendChild(this.endHost);
+    }
+    this.endHost.setAttribute('style', ANM.themeVars(ANM.focusTheme(this.settings)));
+    const r = this.endRoot, total = this.END_SECONDS, endAt = Date.now() + total * 1000;
+    // Restart the ring's animation from full.
+    const prog = r.querySelector('.prog');
+    prog.style.animation = 'none';
+    void prog.getBoundingClientRect();
+    prog.style.animation = '';
+    prog.style.animationDuration = total + 's';
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      r.querySelector('.n').textContent = left;
+      r.querySelector('.secs').textContent = left;
+      if (Date.now() >= endAt) this.goToFocusSearch();
+    };
+    tick();
+    clearInterval(this.endTimer);
+    this.endTimer = setInterval(tick, 200);
+    r.querySelector('.now').focus({ preventScroll: true });
+  },
+
+  cancelEndRing() {
+    if (!this.endTimer) return;
+    clearInterval(this.endTimer);
+    this.endTimer = null;
+    if (this.endHost) this.endHost.setAttribute('style', 'display:none');
+  },
+
+  goToFocusSearch() {
+    clearInterval(this.endTimer);
+    this.endTimer = null;
+    try {
+      sessionStorage.setItem(this.OPEN_KEY, 'search');
+      sessionStorage.removeItem(this.SEARCH_KEY); // a fresh, empty search
+    } catch (e) {}
+    location.href = ANM.DEV_FOCUS_PAGE ? location.pathname + '?page=home' : '/';
+  },
+
+  /* ---------- the overlay ---------- */
+
+  show(page, opts = {}) {
+    const firstShow = !this.visible;
+    this.page = page;
+    this.ensureHost();
+    this.visible = true;
+    this.host.classList.remove('peek');
+    this.host.style.display = '';
+    document.documentElement.setAttribute('data-anm-focus', page);
+    if (ANM.YouTube && ANM.YouTube.banner) ANM.YouTube.updateBanner();
+
+    // On the results page, the search is whatever was searched in YouTube's own box or the address bar.
+    // Search results always show the Focus search, whichever mode is picked.
+    let mode = page === 'results' ? 'search' : this.settings.ytFocusMode;
+    // Coming back after a video ended: open on Search this time.
+    try {
+      const open = sessionStorage.getItem(this.OPEN_KEY);
+      if (open) { sessionStorage.removeItem(this.OPEN_KEY); if (page === 'home') mode = open; }
+    } catch (e) {}
+    this.mode = mode;
+    this.wrap.dataset.mode = mode;
+    this.wrap.dataset.page = page;
+    this.renderModeSwitch();
+
+    if (mode === 'saved') {
+      this.renderSaved();
+    } else if (mode === 'search') {
+      const q = page === 'results' ? (new URLSearchParams(location.search).get('search_query') || '').trim() : '';
+      if (q && q !== this.search.query) this.runSearch(q);
+      else this.renderSearch();
+      if (firstShow && !this.search.query) setTimeout(() => this.$('.q').focus({ preventScroll: true }), 30);
+    } else {
+      const s = this.settings, b = opts.before;
+      const changed = b && (b.ytRouletteCount !== s.ytRouletteCount || b.ytRouletteSource !== s.ytRouletteSource ||
+        b.ytRouletteSpins !== s.ytRouletteSpins || b.ytHideMixes !== s.ytHideMixes || (b.ytExcludedChannels || []).length !== (s.ytExcludedChannels || []).length);
+      if (firstShow || !this.roulette || changed || opts.modeSwitched) this.openRoulette();
+      else this.renderRoulette();
+    }
+  },
+
+  hide(peeking) {
+    const html = document.documentElement;
+    if (html.hasAttribute('data-anm-focus')) {
+      html.removeAttribute('data-anm-focus');
+      if (ANM.YouTube && ANM.YouTube.banner) ANM.YouTube.updateBanner();
+    }
+    this.visible = false;
+    clearInterval(this.tick);
+    if (!this.host) return;
+    if (peeking && this.pageFor(location.pathname)) {
+      // "Regular YouTube" for a moment: just a small button to come back.
+      this.host.classList.add('peek');
+      this.host.style.display = '';
+    } else {
+      this.host.style.display = 'none';
+    }
+  },
+
+  $(sel) { return this.root.querySelector(sel); },
+
+  ensureHost() {
+    if (this.host) return;
+    this.host = document.createElement('anm-yt-focus');
+    const root = this.root = this.host.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>${this.CSS}</style>
+      <div class="wrap">
+        <header class="top">
+          <div class="brand"><span class="art"></span><b>YouTube Focus</b></div>
+          <div class="seg" role="radiogroup" aria-label="Focus style">
+            <button type="button" role="radio" data-mode="search">🔎 Search</button>
+            <button type="button" role="radio" data-mode="roulette">🎲 Roulette</button>
+            <button type="button" role="radio" data-mode="saved">⭐ Saved</button>
+          </div>
+          <div class="links">
+            <button type="button" class="link peek-btn" title="Show regular YouTube for now (the 🎯 Focus button brings this back)">Regular YouTube</button>
+            <button type="button" class="link gear" title="Focus settings" aria-label="Focus settings">⚙︎</button>
+          </div>
+        </header>
+
+        <main>
+          <section class="search" aria-label="Search">
+            <h1 class="hello">What do you want to put on?</h1>
+            <form class="bar" role="search">
+              <input class="q" type="text" name="q" autocomplete="off" spellcheck="false" enterkeyhint="search"
+                aria-label="Search YouTube" placeholder="Search YouTube">
+              <button type="button" class="clear" aria-label="Clear search" title="Clear (Esc)" hidden>×</button>
+              <button type="submit" class="go">Search</button>
+            </form>
+            <div class="chips" role="group" aria-label="Categories"></div>
+            <p class="status" role="status"></p>
+            <div class="grid"></div>
+            <div class="more"></div>
+          </section>
+
+          <section class="roulette" aria-label="Video roulette">
+            <h1 class="hello">Video roulette</h1>
+            <p class="sub"></p>
+            <div class="grid"></div>
+            <p class="status" role="status"></p>
+            <div class="hit-row">
+              <button type="button" class="hit"><span class="die" aria-hidden="true">🎲</span><span class="hit-label">Hit me</span></button>
+              <div class="spins" aria-live="polite"></div>
+            </div>
+          </section>
+
+          <section class="saved" aria-label="Saved videos">
+            <h1 class="hello">Saved</h1>
+            <p class="sub"></p>
+            <div class="saved-actions">
+              <button type="button" class="btn solid play-all">▶ Play all</button>
+              <button type="button" class="btn soft shuffle">🔀 Shuffle</button>
+            </div>
+            <div class="grid"></div>
+            <p class="status" role="status"></p>
+          </section>
+        </main>
+
+        <div class="toast" role="status" hidden><span class="toast-text"></span><button type="button" class="undo">Undo</button></div>
+      </div>
+      <button type="button" class="back-pill" title="Back to YouTube Focus">🎯 Focus</button>`;
+    this.wrap = root.querySelector('.wrap');
+    this.applyTheme();
+
+    root.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => this.switchMode(b.dataset.mode)));
+    this.$('.peek-btn').addEventListener('click', () => { this.peek = true; this.hide(true); });
+    this.$('.back-pill').addEventListener('click', () => { this.peek = false; this.route(); });
+    this.$('.gear').addEventListener('click', () => this.openSettings());
+    this.$('.clear').addEventListener('click', () => this.clearSearch());
+    this.$('.q').addEventListener('input', () => this.paintClear());
+    this.$('.bar').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = this.$('.q').value.trim();
+      if (q) this.runSearch(q);
+      else this.$('.q').focus();
+    });
+    this.$('.hit').addEventListener('click', () => this.spin());
+    this.$('.undo').addEventListener('click', () => { const undo = this.toastUndo; this.hideToast(); if (undo) undo(); });
+    this.$('.play-all').addEventListener('click', () => this.playSaved(false));
+    this.$('.shuffle').addEventListener('click', () => this.playSaved(true));
+    this.renderChips();
+    // Let the Focus screen scroll on its own without scrolling YouTube's page underneath.
+    this.host.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    document.documentElement.appendChild(this.host);
+  },
+
+  applyTheme() {
+    const theme = ANM.focusTheme(this.settings);
+    this.host.setAttribute('style', ANM.themeVars(theme) + (this.host.style.display === 'none' ? 'display:none;' : ''));
+    this.wrap.classList.toggle('dark', ANM.isDarkTheme(theme));
+    document.documentElement.style.setProperty('--anm-fp-bg', theme.colors.bg);
+    const art = this.$('.art');
+    try { art.innerHTML = ANM.mascotHTML(theme, 'head'); } catch (e) { art.textContent = ''; }
+  },
+
+  renderModeSwitch() {
+    this.root.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === this.mode)));
+  },
+
+  async switchMode(mode) {
+    if (mode === this.mode) return;
+    if (mode !== 'search' && this.page === 'results') {
+      // Roulette and Saved live on the home page (roulette draws from the home feed).
+      await ANM.saveSettings({ ytFocusMode: mode });
+      location.href = '/';
+      return;
+    }
+    this.settings = { ...this.settings, ytFocusMode: mode };
+    this.show(this.page, { modeSwitched: true });
+    ANM.saveSettings({ ytFocusMode: mode });
+  },
+
+  openSettings() {
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) {
+      try { chrome.runtime.sendMessage({ type: 'openOptions' }).catch(() => {}); return; } catch (e) {}
+    }
+    window.open('../options/options.html', '_blank');
+  },
+
+  /* ---------- cards ---------- */
+
+  thumbURL(v, big) {
+    return `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/${big ? 'hq720' : 'mqdefault'}.jpg`;
+  },
+
+  card(v, i, big, opts = {}) {
+    const esc = ANM.escapeHTML;
+    const a = document.createElement('article');
+    a.className = 'card';
+    a.style.setProperty('--i', i);
+    const ch = v.channel && (v.channel.name || v.channel.handle);
+    const by = [ch, v.meta].filter(Boolean).join(' · ');
+    // Open just the video, not "the video, then an endless radio mix of it".
+    v = { ...v, href: ANM.ytIsMix(v) ? v.href : ANM.ytWithoutRadio(v.href, v.id) };
+    a.innerHTML = `
+      <a class="thumb" href="${esc(v.href)}" tabindex="-1" aria-hidden="true">
+        <img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(big || !v.thumb ? this.thumbURL(v, big) : v.thumb)}">
+        ${v.length ? `<span class="len${/live/i.test(v.length) ? ' live' : ''}">${esc(v.length)}</span>` : ''}
+      </a>
+      <div class="acts">
+        <button type="button" class="star" data-id="${esc(v.id)}" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
+        ${ch && !opts.saved ? `<button type="button" class="nope" title="Don't suggest ${esc(ch)} again" aria-label="Don't suggest videos from ${esc(ch)} again">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>` : ''}
+      </div>
+      <a class="title" href="${esc(v.href)}">${esc(v.title)}</a>
+      <div class="by">${esc(by)}</div>`;
+    // Not every video has the wide HD thumbnail. YouTube answers a missing one with a grey 120×90
+    // stand-in (or an error), so step down to the thumbnail YouTube gave us, then the standard one.
+    const img = a.querySelector('img');
+    const fallbacks = [v.thumb, this.thumbURL(v, false)].filter((u) => u && u !== img.src);
+    const next = () => { const u = fallbacks.shift(); if (u) img.src = u; };
+    img.addEventListener('error', next);
+    img.addEventListener('load', () => { if (img.naturalWidth <= 120) next(); });
+    const nope = a.querySelector('.nope');
+    if (nope) nope.addEventListener('click', () => this.exclude(v, a));
+    const star = a.querySelector('.star');
+    this.paintStar(star);
+    star.addEventListener('click', () => this.toggleSave(v, opts.saved ? a : null));
+    return a;
+  },
+
+  placeholders(grid, n) {
+    grid.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('div');
+      p.className = 'card ghost';
+      p.style.setProperty('--i', i);
+      p.innerHTML = '<div class="thumb"></div><div class="bone"></div><div class="bone short"></div>';
+      grid.appendChild(p);
+    }
+  },
+
+  colsFor(n) {
+    return n <= 3 ? n : n === 4 ? 2 : 3;
+  },
+
+  /* ---------- excluding channels ---------- */
+
+  async exclude(v, cardEl) {
+    const ch = v.channel;
+    if (!ch) return;
+    const entry = { name: ch.name || ch.handle };
+    if (ch.id) entry.id = ch.id;
+    if (ch.handle) entry.handle = ch.handle;
+    const list = [...(this.settings.ytExcludedChannels || []).filter((e) => !ANM.ytIsExcluded([e], ch)), entry];
+    this.lastExcluded = entry;
+    if (cardEl) cardEl.classList.add('leaving');
+    this.settings = { ...this.settings, ytExcludedChannels: list };
+    ANM.saveSettings({ ytExcludedChannels: list });
+    this.showToast(`You won't see ${entry.name} here again.`, () => this.undoExclude());
+    await new Promise((r) => setTimeout(r, 220));
+    if (this.mode === 'search') this.renderSearch();
+    else await this.refillRoulette();
+  },
+
+  async undoExclude() {
+    const e = this.lastExcluded;
+    if (!e) return;
+    this.lastExcluded = null;
+    const list = (this.settings.ytExcludedChannels || []).filter((x) => x !== e && ANM.ytChannelKey(x.name) !== ANM.ytChannelKey(e.name));
+    this.settings = { ...this.settings, ytExcludedChannels: list };
+    await ANM.saveSettings({ ytExcludedChannels: list });
+    if (this.mode === 'search') this.renderSearch();
+  },
+
+  showToast(text, undo) {
+    this.toastUndo = undo || null;
+    this.$('.undo').hidden = !undo;
+    const t = this.$('.toast');
+    this.$('.toast-text').textContent = text;
+    t.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.hideToast(), 6000);
+  },
+
+  hideToast() {
+    this.$('.toast').hidden = true;
+  },
+
+  hiddenMix(v) {
+    return !!this.settings.ytHideMixes && ANM.ytIsMix(v);
+  },
+
+  excluded(v) {
+    return ANM.ytIsExcluded(this.settings.ytExcludedChannels, v.channel);
+  },
+
+  /* ---------- YouTube's search API ---------- */
+
+  // The web client's version, from the page's config (needed in every request).
+  clientVersion() {
+    if (this._ver) return this._ver;
+    for (const s of document.querySelectorAll('script:not([src])')) {
+      const m = s.textContent.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/);
+      if (m) return (this._ver = m[1]);
+    }
+    return '2.20261216.00.00';
+  },
+
+  async api(endpoint, body) {
+    const lang = (document.documentElement.lang || navigator.language || 'en').split('-')[0];
+    const res = await fetch(`/youtubei/v1/${endpoint}?prettyPrint=false`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: this.clientVersion(), hl: lang } }, ...body })
+    });
+    if (!res.ok) throw new Error('YouTube search answered ' + res.status);
+    return res.json();
+  },
+
+  // One page of search results: { videos, next } (next = token for the page after).
+  async searchPage(query, token, params) {
+    const j = await this.api('search', token ? { continuation: token } : { query, ...(params ? { params } : {}) });
+    let sections = [];
+    if (token) {
+      for (const c of j.onResponseReceivedCommands || []) {
+        const items = (c.appendContinuationItemsAction || c.reloadContinuationItemsCommand || {}).continuationItems;
+        if (items) sections.push(...items);
+      }
+    } else {
+      try { sections = j.contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents; } catch (e) {}
+    }
+    const videos = [];
+    let next = null;
+    for (const sec of sections || []) {
+      if (sec.continuationItemRenderer) {
+        try { next = sec.continuationItemRenderer.continuationEndpoint.continuationCommand.token; } catch (e) {}
+      }
+      for (const item of (sec.itemSectionRenderer && sec.itemSectionRenderer.contents) || []) {
+        const v = this.fromRenderer(item.videoRenderer);
+        if (v) videos.push(v);
+      }
+    }
+    return { videos, next };
+  },
+
+  fromRenderer(r) {
+    if (!r || !r.videoId) return null;
+    const text = (t) => (t ? t.simpleText || (t.runs || []).map((x) => x.text).join('') : '');
+    const url = (((r.navigationEndpoint || {}).commandMetadata || {}).webCommandMetadata || {}).url || '';
+    if (url.startsWith('/shorts') || (r.navigationEndpoint && r.navigationEndpoint.reelWatchEndpoint)) return null;
+    const run = ((r.ownerText || r.longBylineText || {}).runs || [])[0] || {};
+    const be = (run.navigationEndpoint && run.navigationEndpoint.browseEndpoint) || {};
+    const base = be.canonicalBaseUrl || '';
+    const live = (r.badges || []).some((b) => b.metadataBadgeRenderer && /LIVE/.test(b.metadataBadgeRenderer.style || ''));
+    const views = text(r.shortViewCountText) || text(r.viewCountText);
+    return {
+      id: r.videoId,
+      href: '/watch?v=' + r.videoId,
+      title: text(r.title),
+      length: text(r.lengthText) || (live ? 'LIVE' : ''),
+      meta: [views, text(r.publishedTimeText)].filter(Boolean).join(' · '),
+      thumb: (((r.thumbnail || {}).thumbnails || []).slice(-1)[0] || {}).url || '',
+      channel: run.text ? { name: run.text, id: be.browseId || '', handle: base.startsWith('/@') ? decodeURIComponent(base.slice(1)) : '' } : null
+    };
+  },
+
+  /* ---------- Search mode ---------- */
+
+  restoreSearch() {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(this.SEARCH_KEY) || 'null');
+      // Kept for coming back from a video; a search from over half an hour ago starts fresh.
+      if (s && s.query && Date.now() - (s.at || 0) < 30 * 60e3) return { ...s, loading: false, error: '' };
+    } catch (e) {}
+    return { query: '', results: [], next: null, set: 0, loading: false, error: '' };
+  },
+
+  saveSearch() {
+    const { query, chip, results, next, set } = this.search;
+    try { sessionStorage.setItem(this.SEARCH_KEY, JSON.stringify({ query, chip, results, next, set, at: Date.now() })); } catch (e) {}
+  },
+
+  // Back to the empty search bar: no results, no chip, nothing remembered.
+  clearSearch() {
+    this.searchRun = {}; // drops any search still loading
+    this.search = { query: '', chip: '', results: [], next: null, set: 0, loading: false, error: '' };
+    try { sessionStorage.removeItem(this.SEARCH_KEY); } catch (e) {}
+    if (!this.root) return;
+    this.$('.q').value = '';
+    this.renderChips();
+    this.renderSearch();
+    this.$('.q').focus({ preventScroll: true });
+  },
+
+  paintClear() {
+    if (this.root) this.$('.clear').hidden = !this.$('.q').value && !this.search.query;
+  },
+
+  perSet() {
+    return Math.max(1, Math.min(8, +this.settings.ytFocusPerSet || 4));
+  },
+
+  pool() {
+    const seen = new Set();
+    return this.search.results.filter((v) => !this.excluded(v) && !this.hiddenMix(v) && !seen.has(v.id) && seen.add(v.id));
+  },
+
+  async runSearch(query, chip) {
+    const run = this.searchRun = {};
+    this.search = { query, chip: chip ? chip.id : '', results: [], next: null, set: 0, loading: true, error: '' };
+    this.renderChips();
+    this.$('.q').value = query;
+    // On the results page, keep the address bar in step so a reload shows this search.
+    if (this.page === 'results' && location.pathname === '/results') {
+      try { history.replaceState(history.state, '', '/results?search_query=' + encodeURIComponent(query)); } catch (e) {}
+    }
+    this.renderSearch();
+    try {
+      const page = await this.searchPage(query, null, chip && chip.params);
+      if (this.searchRun !== run) return;
+      this.search.results = page.videos;
+      this.search.next = page.next;
+      await this.fillSet(run);
+    } catch (e) {
+      if (this.searchRun !== run) return;
+      this.search.error = "Couldn't reach YouTube search. Check your connection and try again.";
+    }
+    this.search.loading = false;
+    this.saveSearch();
+    this.renderSearch();
+  },
+
+  // Make sure there are enough results for the current set (fetching the next page if needed).
+  async fillSet(run) {
+    const need = (this.search.set + 1) * this.perSet();
+    let tries = 0;
+    while (this.pool().length < need && this.search.next && tries++ < 3) {
+      const page = await this.searchPage(this.search.query, this.search.next);
+      if (run && this.searchRun !== run) return;
+      this.search.results.push(...page.videos);
+      this.search.next = page.next;
+    }
+  },
+
+  prevSet() {
+    if (this.search.set <= 0) return;
+    this.search.set--;
+    this.saveSearch();
+    this.renderSearch();
+  },
+
+  async nextSet() {
+    const max = Math.max(1, +this.settings.ytFocusMaxSets || 5);
+    if (this.search.set + 1 >= max) return;
+    // Already fetched (e.g. after going back a set): no loading needed.
+    if (this.pool().length > (this.search.set + 1) * this.perSet()) {
+      this.search.set++;
+      this.saveSearch();
+      this.renderSearch();
+      return;
+    }
+    const run = this.searchRun = {};
+    this.search.set++;
+    this.search.loading = true;
+    this.renderSearch();
+    try { await this.fillSet(run); } catch (e) {}
+    if (this.searchRun !== run) return;
+    // Nothing new came back (only repeats): stay on this set and say that's everything.
+    if (this.pool().length <= this.search.set * this.perSet()) { this.search.set--; this.search.next = null; }
+    this.search.loading = false;
+    this.saveSearch();
+    this.renderSearch();
+    this.$('.search .grid').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  },
+
+  renderSearch() {
+    if (!this.root) return;
+    const st = this.search, n = this.perSet(), max = Math.max(1, +this.settings.ytFocusMaxSets || 5);
+    const sec = this.$('.search'), grid = sec.querySelector('.grid'), more = sec.querySelector('.more'), status = sec.querySelector('.status');
+    sec.classList.toggle('has-results', !!st.query);
+    if (document.activeElement !== this.host || !this.root.activeElement || !this.root.activeElement.classList.contains('q')) this.$('.q').value = st.query;
+    this.paintClear();
+    grid.style.setProperty('--cols', Math.min(n, 4));
+    more.innerHTML = '';
+    status.textContent = '';
+
+    if (!st.query) { grid.innerHTML = ''; return; }
+    if (st.loading) { this.placeholders(grid, n); return; }
+    if (st.error) {
+      grid.innerHTML = '';
+      status.textContent = st.error;
+      const again = this.button('Try again', 'soft', () => this.runSearch(st.query));
+      more.appendChild(again);
+      return;
+    }
+    const pool = this.pool();
+    const start = st.set * n;
+    const shown = pool.slice(start, start + n);
+    grid.innerHTML = '';
+    shown.forEach((v, i) => grid.appendChild(this.card(v, i, false)));
+    if (!shown.length) {
+      status.textContent = st.set ? "That's everything for this search." : `Nothing came up for “${st.query}”. Try other words?`;
+    }
+
+    if (!shown.length) return;
+    // ← Previous · Set 2 of 5 · Next →  (you can always go back; "next" stops at the set limit)
+    const canNext = st.set + 1 < max && (pool.length > start + n || !!st.next);
+    const known = st.next ? max : Math.min(max, Math.max(st.set + 1, Math.ceil(pool.length / n)));
+    const pager = document.createElement('div');
+    pager.className = 'pager';
+    const prev = this.button('← Previous', 'soft', () => this.prevSet());
+    prev.disabled = st.set === 0;
+    const label = document.createElement('span');
+    label.className = 'sets';
+    label.textContent = `Set ${st.set + 1} of ${known}`;
+    const next = this.button(`Next ${n} →`, 'soft', () => this.nextSet());
+    next.disabled = !canNext;
+    pager.append(prev, label, next);
+    more.appendChild(pager);
+    if (!canNext) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = st.set + 1 >= max ? "That's all the sets for this search. Go back to an earlier set, pick one, or try different words."
+        : "That's everything for this search.";
+      more.appendChild(note);
+    }
+  },
+
+  button(label, kind, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn ' + kind;
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  },
+
+  /* ---------- category chips (search) ---------- */
+
+  renderChips() {
+    if (!this.root) return;
+    const box = this.$('.chips');
+    const chips = ANM.focusChips(this.settings);
+    box.innerHTML = '';
+    box.hidden = !chips.length;
+    for (const c of chips) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('aria-pressed', String(this.search && this.search.chip === c.id));
+      b.innerHTML = `${c.emoji ? `<span aria-hidden="true">${ANM.escapeHTML(c.emoji)}</span> ` : ''}${ANM.escapeHTML(c.label)}`;
+      b.title = `Search “${c.q}”${c.params ? ' (this week)' : ''}`;
+      b.addEventListener('click', () => (this.search.chip === c.id ? this.clearSearch() : this.runSearch(c.q, c)));
+      box.appendChild(b);
+    }
+  },
+
+  /* ---------- saved videos ---------- */
+
+  async loadSaved() {
+    if (ANM.hasChromeStorage) {
+      try { return (await chrome.storage.local.get({ [this.SAVED_KEY]: [] }))[this.SAVED_KEY] || []; } catch (e) { return []; }
+    }
+    try { return JSON.parse(localStorage.getItem('anm-' + this.SAVED_KEY) || '[]'); } catch (e) { return []; }
+  },
+
+  async writeSaved() {
+    if (ANM.hasChromeStorage) {
+      try { await chrome.storage.local.set({ [this.SAVED_KEY]: this.saved }); } catch (e) {}
+    } else {
+      try { localStorage.setItem('anm-' + this.SAVED_KEY, JSON.stringify(this.saved)); } catch (e) {}
+    }
+  },
+
+  isSaved(id) {
+    return this.saved.some((x) => x.id === id);
+  },
+
+  paintStar(star) {
+    const on = this.isSaved(star.dataset.id);
+    star.classList.toggle('on', on);
+    star.setAttribute('aria-pressed', String(on));
+    star.title = on ? 'Saved. Click to remove' : 'Save this video';
+    star.setAttribute('aria-label', on ? 'Remove from saved videos' : 'Save this video');
+  },
+
+  async toggleSave(v, cardEl) {
+    const at = this.saved.findIndex((x) => x.id === v.id);
+    if (at >= 0) {
+      const [gone] = this.saved.splice(at, 1);
+      if (cardEl) cardEl.classList.add('leaving');
+      if (this.root) this.showToast('Removed from Saved.', () => { this.saved.splice(Math.min(at, this.saved.length), 0, gone); this.writeSaved(); this.refreshSaved(); });
+    } else {
+      const { id, href, title, channel, meta, length, thumb } = v;
+      this.saved.unshift({ id, href, title, channel, meta, length, thumb, savedAt: Date.now() });
+      if (this.root && this.visible) this.showToast('Saved. Find it under ⭐ Saved.');
+    }
+    await this.writeSaved();
+    if (cardEl) await new Promise((r) => setTimeout(r, 200));
+    this.refreshSaved();
+  },
+
+  // Stars everywhere, the Saved tab and the player bar follow the saved list (also when another tab changes it).
+  refreshSaved() {
+    if (this.root) {
+      this.root.querySelectorAll('.star[data-id]').forEach((s) => this.paintStar(s));
+      if (this.visible && this.mode === 'saved') this.renderSaved();
+    }
+    if (this.barShown) this.updateBar();
+  },
+
+  renderSaved() {
+    if (!this.root) return;
+    const sec = this.$('.saved'), grid = sec.querySelector('.grid'), list = this.saved;
+    grid.style.setProperty('--cols', 4);
+    grid.innerHTML = '';
+    list.forEach((v, i) => grid.appendChild(this.card(v, Math.min(i, 8), false, { saved: true })));
+    sec.querySelector('.sub').textContent = list.length
+      ? `${list.length} ${list.length === 1 ? 'video' : 'videos'} you starred, newest first`
+      : 'Videos you star ☆ land here, so the ones you love are one click away.';
+    sec.querySelector('.saved-actions').hidden = list.length < 2;
+    sec.querySelector('.status').textContent = list.length ? '' : 'Nothing saved yet. Tap the ☆ on any video in Search or Roulette, or on the bar above a video.';
+  },
+
+  // A temporary YouTube playlist of your saved videos (up to 50), in order or shuffled.
+  playSaved(shuffle) {
+    const ids = this.saved.map((v) => v.id);
+    if (shuffle) this.shuffle(ids);
+    if (ids.length) location.href = '/watch_videos?video_ids=' + ids.slice(0, 50).map(encodeURIComponent).join(',');
+  },
+
+  /* ---------- Roulette mode ---------- */
+
+  count() {
+    return Math.max(1, Math.min(6, +this.settings.ytRouletteCount || 3));
+  },
+
+  async loadRoulette() {
+    let st = null;
+    if (ANM.hasChromeStorage) {
+      try { st = (await chrome.storage.local.get({ [this.ROULETTE_KEY]: null }))[this.ROULETTE_KEY]; } catch (e) {}
+    } else {
+      try { st = JSON.parse(localStorage.getItem('anm-' + this.ROULETTE_KEY) || 'null'); } catch (e) {}
+    }
+    st = st || {};
+    const now = Date.now();
+    return {
+      spins: (st.spins || []).filter((t) => now - t < this.HOUR && t <= now),
+      current: st.current || [],
+      seen: st.seen || [],
+      source: st.source || ''
+    };
+  },
+
+  async saveRoulette() {
+    const st = this.roulette;
+    const data = { spins: st.spins, current: st.current, seen: st.seen.slice(-200), source: st.source };
+    if (ANM.hasChromeStorage) {
+      try { await chrome.storage.local.set({ [this.ROULETTE_KEY]: data }); } catch (e) {}
+    } else {
+      try { localStorage.setItem('anm-' + this.ROULETTE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+  },
+
+  spinsLeft() {
+    const limit = +this.settings.ytRouletteSpins || 0;
+    if (!limit) return Infinity;
+    const now = Date.now();
+    this.roulette.spins = this.roulette.spins.filter((t) => now - t < this.HOUR);
+    return Math.max(0, limit - this.roulette.spins.length);
+  },
+
+  // Opening the page: show the saved picks. The very first draw is free, and so is topping up
+  // (after excluding a channel or choosing more picks in settings); only "Hit me" spends a spin.
+  async openRoulette() {
+    this.roulette = await this.loadRoulette();
+    const n = this.count();
+    const st = this.roulette;
+    st.current = st.current.filter((v) => !this.excluded(v) && !this.hiddenMix(v));
+    if (st.current.length > n) st.current = st.current.slice(0, n);
+    this.renderRoulette();
+    if (st.current.length < n) await this.refillRoulette();
+    this.startTick();
+  },
+
+  async refillRoulette() {
+    const st = this.roulette, n = this.count();
+    st.current = st.current.filter((v) => !this.excluded(v) && !this.hiddenMix(v));
+    if (st.current.length >= n) { this.renderRoulette(); return; }
+    const keep = st.current.length;
+    this.rouletteBusy = true;
+    this.renderRoulette(n - keep);
+    const extra = await this.draw(n - keep, new Set(st.current.map((v) => v.id)));
+    st.current = [...st.current, ...extra];
+    st.seen.push(...extra.map((v) => v.id));
+    this.rouletteBusy = false;
+    await this.saveRoulette();
+    this.renderRoulette(0, keep);
+  },
+
+  async spin() {
+    if (this.rouletteBusy) return;
+    const st = this.roulette;
+    if (!st || this.spinsLeft() <= 0) return;
+    this.rouletteBusy = true;
+    const n = this.count();
+    this.$('.hit').classList.add('rolling');
+    this.renderRoulette(n);
+    const avoid = new Set([...st.current.map((v) => v.id)]);
+    const [picks] = await Promise.all([this.draw(n, avoid), new Promise((r) => setTimeout(r, 650))]);
+    this.$('.hit').classList.remove('rolling');
+    this.rouletteBusy = false;
+    if (!picks.length) {
+      this.rouletteError = "Couldn't find anything new just now. That spin wasn't counted, so try again in a bit.";
+      this.renderRoulette();
+      return;
+    }
+    st.spins.push(Date.now());
+    st.current = picks;
+    st.seen.push(...picks.map((v) => v.id));
+    await this.saveRoulette();
+    this.renderRoulette();
+  },
+
+  // Pick `n` videos at random, skipping excluded channels, Shorts, what's on screen (`avoid`) and,
+  // while there's enough to choose from, anything shown recently.
+  async draw(n, avoid) {
+    this.rouletteError = '';
+    const st = this.roulette, s = this.settings;
+    let pool = [], source = s.ytRouletteSource === 'topics' ? 'topics' : 'feed';
+    if (source === 'feed') {
+      pool = await this.feedPool(n + avoid.size + 6);
+      if (pool.filter((v) => !avoid.has(v.id)).length < n) {
+        // Signed out, or watch history is off: YouTube has no home feed to give. Use your topics.
+        source = 'topics';
+        pool = [...pool, ...(await this.topicPool().catch(() => []))];
+      }
+    } else {
+      pool = await this.topicPool().catch(() => []);
+    }
+    st.source = source;
+    const unique = new Map();
+    for (const v of pool) if (!unique.has(v.id) && !avoid.has(v.id) && !this.excluded(v) && !this.hiddenMix(v)) unique.set(v.id, v);
+    let choices = [...unique.values()];
+    const seen = new Set(st.seen);
+    const fresh = choices.filter((v) => !seen.has(v.id));
+    if (fresh.length >= n) choices = fresh;
+    this.shuffle(choices);
+    // With the category filter on, videos that match your categories go first.
+    const matchers = s.ytFilterOn ? ANM.ytMatchers(s.ytCategories || [], s.ytCustomWords) : [];
+    if (matchers.length) {
+      const fits = (v) => matchers.some((m) => m.re.test(`${v.title} ${(v.channel && v.channel.name) || ''}`));
+      choices.sort((a, b) => fits(b) - fits(a));
+    }
+    return choices.slice(0, n);
+  },
+
+  shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  },
+
+  // Videos from YouTube's own home feed, which keeps loading underneath the Focus screen.
+  async feedPool(want) {
+    if (this.pageFor(location.pathname) !== 'home') return [];
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const read = () => {
+      const out = [];
+      for (const item of document.querySelectorAll(ANM.YouTube.HOME_ITEMS)) {
+        const v = ANM.YouTube.readTile(item);
+        if (!v || v.short) continue;
+        // An ordinary video linked as "then a radio mix of it": open just the video.
+        if (!ANM.ytIsMix(v)) { v.href = ANM.ytWithoutRadio(v.href, v.id); v.list = ''; }
+        out.push(v);
+      }
+      return out;
+    };
+    const empty = () => !!document.querySelector('ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer, ytd-browse[page-subtype="home"] ytd-background-promo-renderer');
+    let items = read();
+    // Give the feed a few seconds to show up on a fresh page load.
+    for (let t = 0; t < 20 && items.length < want && !empty(); t++) {
+      if (items.length && t > 6) break;
+      await sleep(300);
+      items = read();
+    }
+    // Not enough yet: nudge YouTube to load more by scrolling its (hidden) page to the bottom.
+    for (let round = 0; round < 2 && items.length && items.length < want; round++) {
+      const before = items.length;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      for (let t = 0; t < 8 && items.length === before; t++) { await sleep(300); items = read(); }
+      window.scrollTo(0, 0);
+    }
+    return items;
+  },
+
+  // Videos from a couple of searches on your calm-mode topics (categories and your own keywords).
+  async topicPool() {
+    const s = this.settings;
+    const words = String(s.ytCustomWords || '').split(',').map((w) => w.trim()).filter(Boolean);
+    for (const id of s.ytCategories || []) {
+      const c = ANM.YT_CATEGORIES[id];
+      if (c) words.push(...c.words.filter((w) => w.length > 3).slice(0, 6));
+    }
+    if (!words.length) words.push('relaxing music', 'documentary', 'cooking', 'nature');
+    this.shuffle(words);
+    const pages = await Promise.all(words.slice(0, 2).map((w) => this.searchPage(w).catch(() => ({ videos: [] }))));
+    return pages.flatMap((p) => p.videos);
+  },
+
+  startTick() {
+    clearInterval(this.tick);
+    // Keeps "next spin in…" current.
+    this.tick = setInterval(() => { if (this.visible && this.mode === 'roulette' && !this.rouletteBusy) this.renderSpins(); }, 15000);
+  },
+
+  // `loading` = how many placeholder cards to show after the real ones; `keep` = how many cards
+  // at the front stay still (the rest deal in).
+  renderRoulette(loading = 0, keep = 0) {
+    if (!this.root || !this.roulette) return;
+    const st = this.roulette, n = this.count();
+    const sec = this.$('.roulette'), grid = sec.querySelector('.grid');
+    grid.style.setProperty('--cols', this.colsFor(n));
+    grid.classList.toggle('solo', n === 1);
+    const busyAll = loading >= n;
+    grid.innerHTML = '';
+    if (!busyAll) st.current.slice(0, n).forEach((v, i) => {
+      const c = this.card(v, i, n <= 2);
+      if (i < keep) c.classList.add('still');
+      grid.appendChild(c);
+    });
+    if (loading) {
+      const ghosts = document.createElement('div');
+      this.placeholders(ghosts, loading);
+      [...ghosts.children].forEach((g, i) => { g.style.setProperty('--i', (busyAll ? 0 : st.current.length) + i); grid.appendChild(g); });
+    }
+    const src = st.source === 'topics' ? 'from your topics' : 'from your home feed';
+    const fellBack = st.source === 'topics' && this.settings.ytRouletteSource !== 'topics';
+    sec.querySelector('.sub').textContent = `${n} random ${n === 1 ? 'pick' : 'picks'} ${src}` +
+      (fellBack ? '. YouTube has no home feed for you right now (signed out, or watch history is off).' : '');
+    const status = sec.querySelector('.status');
+    status.textContent = this.rouletteError || (!busyAll && !loading && !st.current.length ? 'Nothing to pick from yet. Try a spin, or switch the roulette to your topics in settings.' : '');
+    this.renderSpins();
+  },
+
+  renderSpins() {
+    if (!this.roulette) return;
+    const limit = +this.settings.ytRouletteSpins || 0;
+    const left = this.spinsLeft();
+    const hit = this.$('.hit'), spins = this.$('.spins');
+    const out = left <= 0;
+    hit.disabled = out || !!this.rouletteBusy;
+    hit.classList.toggle('out', out);
+    if (!limit) {
+      spins.textContent = 'Unlimited spins';
+      this.$('.hit-label').textContent = 'Hit me';
+      return;
+    }
+    const dots = Array.from({ length: Math.min(limit, 12) }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('');
+    let text;
+    if (out) {
+      const nextAt = Math.min(...this.roulette.spins) + this.HOUR;
+      const mins = Math.max(1, Math.ceil((nextAt - Date.now()) / 60e3));
+      text = `No spins left. Next one in ${mins} min`;
+      this.$('.hit-label').textContent = 'Out of spins';
+    } else {
+      text = `${left} of ${limit} ${limit === 1 ? 'spin' : 'spins'} left this hour`;
+      this.$('.hit-label').textContent = 'Hit me';
+    }
+    spins.innerHTML = `<span class="dots" aria-hidden="true">${dots}</span><span>${ANM.escapeHTML(text)}</span>`;
+  },
+
+  /* ---------- styles ---------- */
+
+  injectStyle() {
+    if (document.getElementById('anm-yt-focus-style')) return;
+    const style = document.createElement('style');
+    style.id = 'anm-yt-focus-style';
+    style.textContent = `
+      html[data-anm-focus] { overflow: hidden !important; }
+      html[data-anm-focus] body { opacity: 0 !important; pointer-events: none !important; }
+      html[data-anm-focus] { background: var(--anm-fp-bg, #fff4f8) !important; }
+      /* Video pages while Focus is on: no "Up next", no end-of-video wall of suggestions. */
+      html[data-anm-focus-watch] ytd-watch-flexy #related,
+      html[data-anm-focus-watch] ytd-watch-flexy ytd-watch-next-secondary-results-renderer,
+      html[data-anm-focus-watch] .html5-endscreen,
+      html[data-anm-focus-watch] .ytp-endscreen-content,
+      html[data-anm-focus-watch] .ytp-ce-element,
+      html[data-anm-focus-watch] .ytp-pause-overlay,
+      html[data-anm-focus-watch] .html5-video-player .ytp-fullscreen-grid,
+      html[data-anm-focus-watch] .html5-video-player .ytp-fullscreen-grid-expand-button,
+      html[data-anm-focus-watch] .ytp-autonav-endscreen-upnext-container { display: none !important; }
+      /* (ytp-fullscreen-grid-peeking / -active are classes on the player itself in fullscreen: never hide those.) */
+
+      /* Until the player is there, just the calm background and a small spinner (no flash of YouTube's page). */
+      html[data-anm-focus-player]:not([data-anm-fp-ready]) body { opacity: 0 !important; }
+      html[data-anm-focus-player][data-anm-fp-ready] body { transition: opacity .3s ease; } /* fade in only; hiding is instant */
+      html[data-anm-focus-player]:not([data-anm-fp-ready])::after {
+        content: ""; position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+        border: 3px solid color-mix(in srgb, var(--anm-fp-ink, #a5808f) 25%, transparent); border-top-color: var(--anm-fp-ink, #a5808f);
+        animation: anm-fp-spin .8s linear infinite; z-index: 2147481000; }
+      @keyframes anm-fp-spin { to { transform: rotate(360deg); } }
+
+      /* The clean player: only the video, framed on a calm page; the Focus bar sits above it. */
+      html[data-anm-focus-player], html[data-anm-focus-player] body { background: var(--anm-fp-bg, #fff4f8) !important; }
+      html[data-anm-focus-player] #masthead-container,
+      html[data-anm-focus-player] tp-yt-app-drawer,
+      html[data-anm-focus-player] ytd-mini-guide-renderer,
+      html[data-anm-focus-player] ytd-watch-flexy #secondary,
+      html[data-anm-focus-player] ytd-watch-flexy #below,
+      html[data-anm-focus-player] ytd-watch-flexy #panels,
+      html[data-anm-focus-player] tp-yt-paper-dialog:has(yt-mealbar-promo-renderer),
+      html[data-anm-focus-player] tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer) { display: none !important; }
+      html[data-anm-focus-player] ytd-app, html[data-anm-focus-player] ytd-page-manager,
+      html[data-anm-focus-player] ytd-watch-flexy, html[data-anm-focus-player] ytd-watch-flexy #columns { background: transparent !important; }
+      html[data-anm-focus-player] ytd-page-manager { margin-top: 0 !important; margin-left: 0 !important; }
+      /* The player sits centred in the space below the bar, or in the whole window once the bar tucks away. */
+      html[data-anm-focus-player] { --anm-fp-top: 64px; }
+      html[data-anm-focus-player][data-anm-fp-tucked] { --anm-fp-top: 0px; }
+      html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #columns {
+        justify-content: center !important; align-items: center !important; box-sizing: border-box !important; min-height: 100vh !important;
+        padding: var(--anm-fp-top) 0 0 !important; transition: padding-top .3s ease; }
+      html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #primary {
+        margin: 0 auto !important; padding: 0 32px !important; min-width: 0 !important; flex: 0 1 auto !important; width: 100% !important;
+        max-width: min(1400px, calc((100vh - 136px) * var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9) + 64px)) !important; }
+      html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #player-container-outer { max-width: none !important; }
+      html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]):not([theater]) #movie_player { border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
+      /* Theater mode moves the player to the top of the page; frame it the same way. */
+      html[data-anm-focus-player] ytd-watch-flexy[theater]:not([fullscreen]) #full-bleed-container {
+        --anm-fp-h: min(calc((100vw - 64px) * var(--ytd-watch-flexy-height-ratio, 9) / var(--ytd-watch-flexy-width-ratio, 16)), calc(100vh - 136px));
+        margin: calc(var(--anm-fp-top) + (100vh - var(--anm-fp-top) - var(--anm-fp-h)) / 2) auto 0 !important; transition: margin-top .3s ease;
+        width: calc(100% - 64px) !important; height: auto !important; min-height: 0 !important; max-height: none !important;
+        max-width: calc((100vh - 136px) * var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9)) !important;
+        aspect-ratio: calc(var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9)); background: transparent !important;
+        border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
+      html[data-anm-focus-player] ytd-watch-flexy[theater]:not([fullscreen]) #columns { min-height: 0 !important; padding: 0 !important; }
+      /* Fullscreen: just the video. */
+      html:has(ytd-watch-flexy[fullscreen]) anm-yt-focus-bar, html:fullscreen anm-yt-focus-bar { display: none !important; }`;
+    (document.head || document.documentElement).appendChild(style);
+  },
+
+  CSS: `
+    :host { all: initial; position: fixed; inset: 0; z-index: 2147483000; display: block; overflow: auto;
+      overscroll-behavior: contain; background: var(--anm-bg); color: var(--anm-ink); font-family: var(--anm-font);
+      -webkit-font-smoothing: antialiased; }
+    :host(.peek) { inset: auto; left: 16px; bottom: 16px; overflow: visible; background: none; }
+    :host(.peek) .wrap { display: none; }
+    :host(:not(.peek)) .back-pill { display: none; }
+    * { box-sizing: border-box; }
+    button { font: inherit; color: inherit; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 28px 80px; min-height: 100%; }
+
+    .top { display: flex; align-items: center; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; flex: 1; min-width: 0; }
+    .brand b { font-weight: 750; letter-spacing: .01em; }
+    .art { width: 34px; height: 34px; display: grid; place-items: center; color: var(--anm-accent); flex: none; }
+    .art img, .art svg, .art .anm-mascot { width: 34px; height: 34px; display: block; object-fit: contain; }
+    .seg { display: inline-flex; background: var(--anm-soft); border-radius: 999px; padding: 4px; }
+    .seg button { all: unset; cursor: pointer; padding: 7px 16px; word-spacing: 2px; border-radius: 999px; font: 650 14px/1.2 var(--anm-font); color: var(--anm-ink); }
+    .seg button[aria-checked="true"] { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    .seg button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .links { flex: 1; display: flex; justify-content: flex-end; gap: 6px; }
+    .link { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font: 600 13px/1.2 var(--anm-font); color: var(--anm-muted); }
+    .link:hover { background: var(--anm-soft); color: var(--anm-ink); }
+    .link:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
+    .gear { font-size: 17px; padding: 6px 10px; }
+
+    main { padding-top: 8px; }
+    section { display: none; }
+    .wrap[data-mode="search"] .search, .wrap[data-mode="roulette"] .roulette, .wrap[data-mode="saved"] .saved { display: block; }
+    .art:empty { display: none; }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; margin: 18px auto 0; }
+    .chips[hidden] { display: none; }
+    .chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font: 600 13.5px/1.2 var(--anm-font); color: var(--anm-ink);
+      background: var(--anm-surface); border: 1.5px solid var(--anm-border); transition: border-color .15s ease, background .15s ease; }
+    .chip:hover { border-color: var(--anm-accent); }
+    .chip[aria-pressed="true"] { background: var(--anm-accent); border-color: var(--anm-accent); color: var(--anm-accent-ink); }
+    .chip:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .search.has-results .chips { margin-top: 14px; }
+    .saved { padding-top: 28px; }
+    .saved-actions { display: flex; justify-content: center; gap: 10px; margin: -6px 0 26px; }
+    .saved-actions[hidden] { display: none; }
+    .saved .grid { margin-top: 0; }
+    .btn.solid { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    .hello { margin: 0 0 18px; font: 800 clamp(26px, 3.4vw, 38px)/1.15 var(--anm-font); text-align: center; letter-spacing: -.01em; }
+    .sub { margin: -8px 0 26px; text-align: center; color: var(--anm-muted); font-size: 15px; }
+
+    /* Search */
+    .search { padding-top: 16vh; transition: padding-top .35s ease; }
+    .search.has-results { padding-top: 28px; }
+    .search.has-results .hello { display: none; }
+    .bar { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 6px; background: var(--anm-surface);
+      border: 2px solid var(--anm-border); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+    .bar:focus-within { border-color: var(--anm-accent); box-shadow: 0 0 0 4px var(--anm-soft), 0 6px 24px rgba(0,0,0,.06); }
+    .q { all: unset; flex: 1; min-width: 0; padding: 10px 6px 10px 18px; font: 500 18px/1.3 var(--anm-font); color: var(--anm-ink); }
+    .q::placeholder { color: var(--anm-muted); }
+    .go { all: unset; cursor: pointer; padding: 10px 22px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
+      font: 750 15px/1.3 var(--anm-font); }
+    .clear { all: unset; cursor: pointer; flex: none; width: 34px; height: 34px; align-self: center; display: grid; place-items: center;
+      border-radius: 50%; color: var(--anm-muted); font: 400 24px/1 var(--anm-font); }
+    .clear:hover { background: var(--anm-soft); color: var(--anm-ink); }
+    .clear:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
+    .clear[hidden] { display: none; }
+    .pager { display: flex; align-items: center; justify-content: center; gap: 14px; }
+    .pager .sets { min-width: 84px; text-align: center; }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn.soft:disabled:hover { border-color: var(--anm-border); }
+    .go:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .status { text-align: center; color: var(--anm-muted); font-size: 15px; margin: 18px 0 0; min-height: 1px; }
+    .status:empty { margin: 0; }
+    .more { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 26px; }
+    .note { margin: 0; color: var(--anm-muted); font-size: 14px; text-align: center; }
+    .sets { color: var(--anm-muted); font-size: 12.5px; }
+    .btn { all: unset; cursor: pointer; padding: 10px 22px; border-radius: 999px; font: 700 14.5px/1.2 var(--anm-font); }
+    .btn.soft { background: var(--anm-soft); color: var(--anm-ink); border: 1.5px solid var(--anm-border); }
+    .btn.soft:hover { border-color: var(--anm-accent); }
+    .btn:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+
+    /* Cards */
+    .grid { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 22px; margin-top: 28px; }
+    .roulette .grid { margin-top: 0; }
+    .grid.solo { max-width: min(640px, calc((100vh - 330px) * 16 / 9)); min-width: min(100%, 360px); margin-left: auto; margin-right: auto; }
+    .card { position: relative; min-width: 0; animation: deal .45s cubic-bezier(.2,.8,.3,1.2) both; animation-delay: calc(var(--i, 0) * 70ms); }
+    .card.still { animation: none; }
+    .card.leaving { transition: opacity .2s ease, transform .2s ease; opacity: 0; transform: scale(.94); }
+    @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+    .thumb { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: var(--anm-radius); overflow: hidden;
+      background: var(--anm-soft); box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
+    .card:hover .thumb img { transform: scale(1.03); }
+    .len { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(0,0,0,.78);
+      color: #fff; font: 650 12px/1.4 system-ui, sans-serif; }
+    .len.live { background: #e02d2d; }
+    .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px;
+      color: var(--anm-ink); text-decoration: none; font: 700 15px/1.35 var(--anm-font); }
+    .title:hover { text-decoration: underline; text-decoration-color: var(--anm-accent); text-underline-offset: 3px; }
+    .title:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; border-radius: 4px; }
+    .by { margin-top: 4px; color: var(--anm-muted); font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .grid.solo .title { font-size: 19px; }
+    .acts { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+    .nope, .star { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%;
+      display: grid; place-items: center; background: rgba(20,20,20,.55); color: #fff; opacity: .7;
+      transition: opacity .15s ease, background .15s ease, transform .15s ease; backdrop-filter: blur(4px); }
+    .nope svg, .star svg { width: 17px; height: 17px; }
+    .star svg { fill: none; }
+    .card:hover .nope, .nope:focus-visible, .card:hover .star, .star:focus-visible, .star.on { opacity: 1; }
+    .star:hover { background: rgba(20,20,20,.75); transform: scale(1.08); }
+    .star.on { color: #ffc531; }
+    .star.on svg { fill: currentColor; }
+    .star:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .nope:hover { background: #d93f5e; transform: scale(1.08); }
+    .nope:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .ghost .thumb { box-shadow: none; }
+    .ghost .thumb, .bone { background: linear-gradient(90deg, var(--anm-soft) 0%, var(--anm-border) 50%, var(--anm-soft) 100%);
+      background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
+    .ghost { animation: deal .3s ease both, none; }
+    .bone { height: 14px; border-radius: 7px; margin-top: 12px; width: 90%; }
+    .bone.short { width: 55%; margin-top: 8px; }
+    @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+    /* Roulette */
+    .roulette { padding-top: 28px; }
+    .hit-row { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 36px; }
+    .hit { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 14px; padding: 20px 52px; border-radius: 999px;
+      background: var(--anm-accent); color: var(--anm-accent-ink); font: 850 24px/1 var(--anm-font); letter-spacing: .01em;
+      box-shadow: 0 10px 0 -2px color-mix(in srgb, var(--anm-accent) 55%, #000 45%), 0 18px 30px rgba(0,0,0,.16);
+      transition: transform .12s ease, box-shadow .12s ease, filter .15s ease; }
+    .hit:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.04); }
+    .hit:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 3px 0 -2px color-mix(in srgb, var(--anm-accent) 55%, #000 45%), 0 8px 14px rgba(0,0,0,.14); }
+    .hit:focus-visible { outline: 4px solid var(--anm-accent); outline-offset: 6px; }
+    .hit:disabled { cursor: default; }
+    .hit.out { background: var(--anm-soft); color: var(--anm-muted); box-shadow: none; border: 2px dashed var(--anm-border); }
+    .die { font-size: 30px; display: inline-block; }
+    .hit.rolling .die { animation: roll .65s cubic-bezier(.3,.6,.4,1) infinite; }
+    @keyframes roll { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.2); } 100% { transform: rotate(360deg) scale(1); } }
+    .spins { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--anm-muted); font-size: 14px; font-weight: 600; }
+    .dots { display: flex; gap: 6px; }
+    .dots i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--anm-accent); }
+    .dots i.on { background: var(--anm-accent); }
+
+    /* Toast + back pill */
+    .toast { position: fixed; left: 0; right: 0; bottom: 24px; margin: 0 auto; width: max-content; display: flex; align-items: center; gap: 14px;
+      padding: 10px 10px 10px 18px; border-radius: 999px; background: var(--anm-ink); color: var(--anm-bg);
+      box-shadow: 0 8px 28px rgba(0,0,0,.22); font: 600 14px/1.3 var(--anm-font); max-width: calc(100vw - 32px); animation: deal .25s ease both; }
+    .toast[hidden] { display: none; }
+    .undo { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font-weight: 750; }
+    .undo[hidden] { display: none; }
+    .undo:focus-visible { outline: 3px solid var(--anm-bg); outline-offset: 1px; }
+    .back-pill { all: unset; cursor: pointer; padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
+      font: 750 14px/1 var(--anm-font); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+    .back-pill:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 3px; }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); }
+      .peek-btn { display: none; }
+    }
+    @media (max-width: 560px) {
+      .wrap { padding: 16px 16px 70px; }
+      .top { flex-wrap: wrap; }
+      .brand b { display: none; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .hit { padding: 18px 36px; font-size: 21px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .card, .ghost, .toast { animation: none; }
+      .hit.rolling .die { animation: none; }
+      .search { transition: none; }
+    }`,
+
+  END_CSS: `
+    :host { all: initial; position: fixed; inset: 0; z-index: 2147483100; display: grid; place-items: center; font-family: var(--anm-font); }
+    * { box-sizing: border-box; }
+    .scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--anm-bg) 55%, transparent); backdrop-filter: blur(6px);
+      animation: fade .3s ease both; }
+    .card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 34px 24px;
+      border-radius: calc(var(--anm-radius) + 8px); background: var(--anm-surface); color: var(--anm-ink); border: 1.5px solid var(--anm-border);
+      box-shadow: 0 24px 60px rgba(0,0,0,.22); animation: pop .35s cubic-bezier(.2,.8,.3,1.2) both; min-width: 300px; }
+    .ring { position: relative; width: 96px; height: 96px; margin-bottom: 8px; }
+    .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+    .ring circle { fill: none; stroke-width: 6; }
+    .track { stroke: var(--anm-soft); }
+    .prog { stroke: var(--anm-accent); stroke-linecap: round; stroke-dasharray: 213.63; stroke-dashoffset: 0; animation: drain 10s linear forwards; }
+    .n { position: absolute; inset: 0; display: grid; place-items: center; font: 800 30px/1 var(--anm-font); font-variant-numeric: tabular-nums; }
+    .t { margin: 0; font: 750 17px/1.3 var(--anm-font); }
+    .d { margin: 0; color: var(--anm-muted); font: 500 14px/1.3 var(--anm-font); }
+    .btns { display: flex; gap: 8px; margin-top: 14px; }
+    button { all: unset; cursor: pointer; padding: 10px 20px; border-radius: 999px; font: 700 14px/1 var(--anm-font); }
+    .now { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    .stay { background: var(--anm-soft); color: var(--anm-ink); }
+    button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    @keyframes drain { to { stroke-dashoffset: 213.63; } }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes pop { from { opacity: 0; transform: scale(.92); } }
+    @media (prefers-reduced-motion: reduce) { .scrim, .card { animation: none; } }`,
+
+  BAR_CSS: `
+    :host { all: initial; position: fixed; top: 0; left: 0; right: 0; z-index: 2147482000; display: block; font-family: var(--anm-font); }
+    * { box-sizing: border-box; }
+    .bar { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 24px; color: var(--anm-ink);
+      background: color-mix(in srgb, var(--anm-bg) 88%, transparent); backdrop-filter: blur(10px); }
+    :host(.collapsed) { left: auto; right: auto; top: auto; bottom: 16px; left: 16px; }
+    :host(.collapsed) .bar { display: none; }
+    .bar { transition: transform .28s cubic-bezier(.3,.7,.3,1), opacity .2s ease; }
+    :host(.tucked:not(.collapsed)) { height: 64px; }
+    :host(.tucked:not(.open)) .bar { transform: translateY(-100%); opacity: 0; pointer-events: none; }
+    .handle { display: none; }
+    :host(.tucked:not(.open):not(.collapsed)) .handle { display: block; position: absolute; top: 6px; left: 50%; width: 44px; height: 5px; margin-left: -22px;
+      border-radius: 3px; background: var(--anm-muted); opacity: .35; }
+    :host(:not(.collapsed)) .pill { display: none; }
+    button { all: unset; cursor: pointer; font: inherit; }
+    button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .back { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font); }
+    .info { flex: 1; min-width: 0; }
+    .t { font: 750 15px/1.3 var(--anm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c { font: 500 13px/1.3 var(--anm-font); color: var(--anm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nope { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted);
+      border: 1.5px solid var(--anm-border); background: var(--anm-surface); }
+    .nope svg { width: 18px; height: 18px; }
+    .nope:hover { color: #fff; background: #d93f5e; border-color: #d93f5e; }
+    .nope.done { width: auto; height: auto; padding: 8px 14px; border-radius: 999px; font: 650 13px/1 var(--anm-font); color: var(--anm-ink); background: var(--anm-soft); }
+    .nope.done:hover { color: var(--anm-ink); background: var(--anm-soft); border-color: var(--anm-accent); }
+    .nope[hidden], .save[hidden] { display: none; }
+    .save { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 11px; border-radius: 999px; color: var(--anm-ink);
+      border: 1.5px solid var(--anm-border); background: var(--anm-surface); font: 650 13px/1 var(--anm-font); }
+    .save svg { width: 17px; height: 17px; fill: none; }
+    .save:hover { border-color: var(--anm-accent); }
+    .save.on svg { fill: #ffc531; color: #e0a800; }
+    .full { flex: none; padding: 8px 12px; border-radius: 999px; font: 600 13px/1 var(--anm-font); color: var(--anm-muted); }
+    .full:hover { background: var(--anm-soft); color: var(--anm-ink); }
+    .pill { padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font);
+      box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+    @media (max-width: 560px) { .bar { padding: 0 12px; gap: 8px; } .full { display: none; } }`
+};
+
+ANM.YTFocus.early();

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test: Google results</title>
+<style>
+  body { font: 14px Arial, sans-serif; margin: 0; padding: 20px 40px; color: #202124; }
+  #center_col { max-width: 652px; }
+  .g { margin-bottom: 24px; } .g h3 { color: #1a0dab; font-size: 20px; font-weight: 400; margin: 4px 0; }
+  .cite { color: #4d5156; font-size: 12px; } .lbl { font-weight: 700; font-size: 12px; }
+  #rhs { position: absolute; left: 760px; top: 60px; width: 300px; border: 1px solid #ddd; padding: 12px; }
+</style>
+</head>
+<body>
+  <input value="running shoes" style="width:500px;padding:10px;border-radius:24px;border:1px solid #ddd">
+  <div id="rcnt">
+    <div id="center_col">
+      <div id="taw">
+        <div id="tads">
+          <h1 class="lbl" style="font-size:14px">Sponsored</h1>
+          <div class="g" data-text-ad="1"><span class="lbl">Sponsored</span><div class="cite">shoeshack.com</div><h3>Running Shoes 50% Off. Shop Now</h3></div>
+          <div class="g" data-text-ad="1"><span class="lbl">Sponsored</span><div class="cite">buyfeet.co</div><h3>Best Deals on Sneakers. Free Shipping</h3></div>
+        </div>
+      </div>
+      <div id="res"><div id="search"><div id="rso">
+        <div class="g"><div class="cite">runnersworld.com</div><h3>The Best Running Shoes of 2026, Tested</h3></div>
+        <div class="g"><div><span>Sponsored products</span></div><div class="cite">Shopping</div><h3>Nike Pegasus $89 · Hoka Clifton $120 · ASICS Novablast $110</h3></div>
+        <div class="g"><div class="cite">reddit.com</div><h3>r/running: What shoes do you swear by?</h3></div>
+        <div class="g"><div class="cite">wikipedia.org</div><h3>Running shoe, Wikipedia</h3></div>
+      </div></div></div>
+      <div id="botstuff"><p>Page 1 2 3 Next</p></div>
+    </div>
+    <div id="rhs"><span>Sponsored</span> knowledge panel ad (should stay put in the right column)</div>
+  </div>
+
+  <script>window.ANM = { DEV_BASE: '../', DEV_FORCE_GOOGLE: true };</script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/ambient.js"></script>
+  <script src="../shared/reminder-screen.js"></script>
+  <script src="../content/ads.js"></script>
+  <script src="../content/popups.js"></script>
+  <script src="../content/google.js"></script>
+  <script src="../content/reminders.js"></script>
+  <script src="../content/main.js"></script>
+</body>
+</html>

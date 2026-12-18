@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Test: YouTube Focus</title>
+<style>
+  body { margin: 0; padding: 70px 20px 20px; font: 14px Roboto, system-ui, sans-serif; background: #fff; color: #0f0f0f; }
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  ytd-rich-item-renderer { display: block; }
+  .dev { position: fixed; z-index: 2147483647; right: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 520px;
+    padding: 8px; background: #222; color: #fff; border-radius: 10px; font: 12px system-ui; opacity: .85; }
+  .dev button { font: inherit; }
+</style>
+</head>
+<body>
+  <!-- A stand-in for YouTube's home feed, in its current tile format (yt-lockup-view-model). -->
+  <ytd-browse page-subtype="home"><div id="grid"></div></ytd-browse>
+  <!-- ?page=watch: a stand-in for a video page's (normally hidden) details, read by the Focus bar. -->
+  <ytd-watch-metadata hidden><div id="title"><h1>Reviewing EVERY iPhone Ever!</h1></div>
+    <div id="owner"><ytd-channel-name><a href="/@mkbhd">Marques Brownlee</a></ytd-channel-name></div></ytd-watch-metadata>
+  <!-- ?page=watch: a stand-in player. "End video" makes it end like YouTube's (ended-mode + an ended event).
+       &panel=1/2 adds a playlist panel showing "1 / 2" (with &list=… in the URL, like a real playlist). -->
+  <ytd-watch-flexy><div id="movie_player" style="display:block;width:480px;height:270px;margin:90px auto 0;background:#222;border-radius:12px"><video></video></div></ytd-watch-flexy>
+  <script>
+    const panel = new URLSearchParams(location.search).get('panel');
+    if (panel) document.write(`<ytd-playlist-panel-renderer hidden><span class="index-message">${panel.replace('/', ' / ')}</span></ytd-playlist-panel-renderer>`);
+  </script>
+  <div class="dev">
+    Dev:
+    <button data-page="home">Home page</button>
+    <button data-page="results">Results page</button>
+    <button data-page="watch">Video page</button>
+    <button id="endVideo">End video</button>
+    <button id="mode">Toggle mode</button>
+    <button id="count">Picks: <span></span></button>
+    <button id="resetSpins">Reset spins</button>
+    <button id="emptyFeed">No feed (signed out)</button>
+    <button id="clearExcl">Clear exclusions</button>
+    <button id="theme">Theme</button>
+  </div>
+  <script>
+    // Real video ids (so thumbnails load); titles and channels are what YouTube showed for them.
+    const V = [
+      ['8FpPSMIB4uA', 'Reviewing EVERY iPhone Ever!', 'Marques Brownlee', '@mkbhd', '33:15', '19M views · 5 years ago'],
+      ['ESABTN4VtrA', 'iPhone Duo Review: First Generation Fun!', 'Marques Brownlee', '@mkbhd', '29:05', '14M views · 1 month ago'],
+      ['FKPw0JcmFrE', 'Smartphone Awards 2026!', 'Marques Brownlee', '@mkbhd', '33:33', '2.5M views · 21 hours ago'],
+      ['rFZHOHl-L8A', 'lofi hip hop radio 📚 beats to relax/study to', 'Lofi Girl', '@LofiGirl', 'LIVE', '14K watching'],
+      ['jfKfPfyJRdk', 'lofi hip hop radio 📚 - beats to relax/study to', 'Lofi Girl', '@LofiGirl', 'LIVE', '30K watching'],
+      ['nKQ9q5NI0lo', 'Let the Snow Fall ☕🔥 Smooth Jazz & Warm Fireplace', 'Jazz Beneath the Flame', '@jazzflame', 'LIVE', '10K watching'],
+      ['YsQfCgmAyY0', 'Cozy Jazz Music & Beautiful Christmas Lights', 'Chill Jazzz Corner', '@chilljazzz', 'LIVE', '653 watching'],
+      ['xbeH0wcBwjw', 'Cozy Midnight Study Room 🌧️ Lofi Chill Beats', 'Calm Lofi Room', '@calmlofi', 'LIVE', '194 watching'],
+      ['inmtIsvuLQ0', 'cozy winter music ❄️ lofi beats to study / relax to', 'Lofi Girl', '@LofiGirl', '1:05:48', '323K views · 3 days ago'],
+      ['N1oTjLDEzys', 'Mix • Lofi', 'Relax Music', '@relaxmusic', 'Mix', 'Playlist', 'RDATfcbG9maQ'],
+      ['Tx_lyy4-SeY', 'iPhone SE Review!', 'Marques Brownlee', '@mkbhd', '4:59', '5.8M views · 10 years ago'],
+      ['XbXXKhfvSF0', 'Sony WH-1000XM6 Review: Back on the Throne!', 'Marques Brownlee', '@mkbhd', '9:17', '5.3M views · 1 year ago']
+    ];
+    // Like YouTube: a Mix links to a playlist that isn't "RD" + its first video, with a stacked thumbnail;
+    // ordinary videos are often linked with a radio mix of themselves tacked on (list=RD + own id).
+    const tile = ([id, t, ch, h, len, meta, mix]) => `<ytd-rich-item-renderer><yt-lockup-view-model>
+      <a href="/watch?v=${id}&list=${mix || 'RD' + id}&start_radio=1">${mix ? '<yt-collection-thumbnail-view-model></yt-collection-thumbnail-view-model>' : ''}<yt-thumbnail-view-model><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" width="200"></yt-thumbnail-view-model>
+      <yt-thumbnail-bottom-overlay-view-model><badge-shape><div class="ytBadgeShapeText">${len}</div></badge-shape></yt-thumbnail-bottom-overlay-view-model></a>
+      <a href="/${h}"><img alt=""></a>
+      <h3 title="${t}"><a href="/watch?v=${id}">${t}</a></h3>
+      <yt-content-metadata-view-model><div class="ytContentMetadataViewModelMetadataRow"><span>${ch}</span></div>
+      <div class="ytContentMetadataViewModelMetadataRow"><span>${meta}</span></div></yt-content-metadata-view-model>
+    </yt-lockup-view-model></ytd-rich-item-renderer>`;
+    // ?nofeed: what YouTube shows signed out / with watch history off ("Try searching to get started").
+    document.getElementById('grid').innerHTML = new URLSearchParams(location.search).has('nofeed')
+      ? '<ytd-feed-nudge-renderer>Try searching to get started</ytd-feed-nudge-renderer>' : V.map(tile).join('');
+
+    // Search results in the shape YouTube's /youtubei/v1/search returns (videoRenderer).
+    window.fakeSearch = (body) => {
+      const page = body.continuation ? +body.continuation : 0;
+      const q = (body.query || '').toLowerCase();
+      const list = q === 'nothing' ? [] : [...V, ...V.map(([id, t, ...r]) => [id, t + ' (part 2)', ...r])];
+      const slice = list.slice(page * 10, page * 10 + 10);
+      const r = ([id, t, ch, h, len, meta]) => ({ videoRenderer: { videoId: id, title: { runs: [{ text: t }] },
+        navigationEndpoint: { commandMetadata: { webCommandMetadata: { url: '/watch?v=' + id } } },
+        ownerText: { runs: [{ text: ch, navigationEndpoint: { browseEndpoint: { browseId: 'UC' + h.slice(1).padEnd(22, 'x'), canonicalBaseUrl: '/' + h } } }] },
+        lengthText: len === 'LIVE' || len === 'Mix' ? undefined : { simpleText: len },
+        badges: len === 'LIVE' ? [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_LIVE_NOW', label: 'LIVE' } }] : [],
+        viewCountText: { simpleText: meta.split(' · ')[0] }, publishedTimeText: meta.split(' · ')[1] ? { simpleText: meta.split(' · ')[1] } : undefined } });
+      const sec = [{ itemSectionRenderer: { contents: [{ reelShelfRenderer: {} }, ...slice.map(r)] } }];
+      if ((page + 1) * 10 < list.length) sec.push({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: String(page + 1) } } } });
+      return page ? { onResponseReceivedCommands: [{ appendContinuationItemsAction: { continuationItems: sec } }] }
+        : { contents: { twoColumnSearchResultsRenderer: { primaryContents: { sectionListRenderer: { contents: sec } } } } };
+    };
+  </script>
+  <script>
+    window.ANM = { DEV_FORCE_YOUTUBE: true, DEV_FOCUS_PAGE: new URLSearchParams(location.search).get('page') || 'home' };
+    try {
+      const s = JSON.parse(localStorage.getItem('anm-settings') || '{}');
+      if (s.ytFocusOn === undefined) localStorage.setItem('anm-settings', JSON.stringify({ ...s, ytFocusOn: true }));
+    } catch (e) {}
+  </script>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/youtube-cats.js"></script>
+  <script src="../content/ads.js"></script>
+  <script src="../content/youtube.js"></script>
+  <script src="../content/yt-focus.js"></script>
+  <script src="../content/tab-note.js"></script>
+  <script>
+    const F = ANM.YTFocus;
+    F.api = async (endpoint, body) => { await new Promise((r) => setTimeout(r, 400)); return fakeSearch(body); };
+    ANM.loadSettings().then((s) => { ANM.YouTube.start(s); F.start(s); });
+    const set = async (patch) => ANM.saveSettings(patch);
+    document.querySelectorAll('[data-page]').forEach((b) => b.onclick = () => { location.search = '?page=' + b.dataset.page + (b.dataset.page === 'results' ? '&search_query=lofi' : ''); });
+    document.getElementById('mode').onclick = async () => set({ ytFocusMode: (await ANM.loadSettings()).ytFocusMode === 'search' ? 'roulette' : 'search' });
+    const countLabel = async () => document.querySelector('#count span').textContent = (await ANM.loadSettings()).ytRouletteCount;
+    countLabel();
+    document.getElementById('count').onclick = async () => { const s = await ANM.loadSettings(); await set({ ytRouletteCount: s.ytRouletteCount % 6 + 1 }); countLabel(); };
+    document.getElementById('resetSpins').onclick = () => { localStorage.removeItem('anm-ytRoulette'); location.reload(); };
+    document.getElementById('emptyFeed').onclick = () => { localStorage.removeItem('anm-ytRoulette'); location.search = '?page=home&nofeed'; };
+    document.getElementById('endVideo').onclick = () => {
+      document.getElementById('movie_player').classList.add('ended-mode');
+      document.querySelector('#movie_player video').dispatchEvent(new Event('ended'));
+    };
+    document.getElementById('clearExcl').onclick = () => set({ ytExcludedChannels: [] });
+    document.getElementById('theme').onclick = async () => { const s = await ANM.loadSettings(); const i = ANM.THEME_ORDER.indexOf(s.theme); set({ theme: ANM.THEME_ORDER[(i + 1) % ANM.THEME_ORDER.length] }); };
+  </script>
+</body>
+</html>
