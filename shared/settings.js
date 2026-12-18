@@ -4,7 +4,7 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.DEFAULTS = {
   enabled: true,
-  theme: 'minimal',        // minimal | buddy | midnight | garden | retro
+  theme: 'buddy',          // buddy | minimal | midnight | garden | retro
   adStyle: 'placeholder',  // placeholder | calm | collapse | seasons
   season: 'auto',          // auto | spring | summer | fall | winter (for the seasons style)
   popupMode: 'dock',       // dock | block | allow
@@ -62,7 +62,7 @@ ANM.DEFAULTS = {
   ytFilterSidebar: true,   // also filter "Up next" beside videos
 
   // YouTube Focus: youtube.com's home page (and search results) become a calm screen instead.
-  ytFocusOn: false,
+  ytFocusOn: true,
   ytFocusMode: 'search',   // search (a plain search bar, a few results at a time) | roulette (a few random picks) | saved (your starred videos)
   ytFocusTheme: 'same',    // same (as Browser Buddy) | a Focus-only look (clean, cleanDark, paper) | any Browser Buddy theme
   // Search categories (chips under the search bar), in order: [{ id, emoji, label, q, recent }].
