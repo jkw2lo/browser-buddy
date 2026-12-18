@@ -19,7 +19,11 @@ ANM.YT_CATEGORIES = {
   comedy: { name: 'Comedy', emoji: '😂', words: ['comedy', 'funny', 'stand-up', 'standup', 'sketch comedy', 'prank', 'parody', 'improv'] },
   fashion: { name: 'Fashion & beauty', emoji: '👗', words: ['fashion', 'outfit', 'outfits', 'makeup', 'skincare', 'beauty', 'haul', 'style', 'nails', 'hair'] },
   gaming: { name: 'Gaming', emoji: '🎮', words: ['game', 'gaming', 'playthrough', 'minecraft', 'nintendo', 'zelda', 'pokemon', 'speedrun', 'stardew'] },
-  news: { name: 'News', emoji: '📰', words: ['news', 'breaking', 'politics', 'election', 'report', 'update'] }
+  news: { name: 'News', emoji: '📰', words: ['news', 'breaking', 'politics', 'election', 'report', 'update'] },
+  sports: { name: 'Sports', emoji: '🏀', words: ['sports', 'sport', 'nba', 'wnba', 'nfl', 'mlb', 'nhl', 'mls', 'ncaa', 'espn', 'sportscenter', 'soccer', 'football',
+    'basketball', 'baseball', 'hockey', 'tennis', 'golf', 'pga', 'formula 1', 'f1', 'nascar', 'ufc', 'mma', 'boxing', 'wrestling', 'wwe',
+    'premier league', 'champions league', 'la liga', 'serie a', 'bundesliga', 'fifa', 'world cup', 'olympics', 'olympic', 'cricket', 'rugby',
+    'super bowl', 'playoffs', 'touchdown', 'slam dunk', 'game highlights', 'match highlights', 'extended highlights', 'full highlights', 'bleacher report', 'house of highlights', 'fantasy football'] }
 };
 
 ANM.YT_CATEGORY_ORDER = Object.keys(ANM.YT_CATEGORIES);

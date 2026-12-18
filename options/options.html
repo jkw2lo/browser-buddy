@@ -187,7 +187,14 @@
                 <option value="feed">My YouTube home feed</option>
                 <option value="topics">My calm-mode topics</option>
               </select></label>
-              <span class="snooze-note">Your picks stay put when you reload or come back, so only "Hit me" changes them. If YouTube has no home feed for you (signed out, or watch history off), picks come from your topics instead.</span>
+              <span class="snooze-note">Your picks stay put when you reload or come back, so only "Hit me" changes them. Roulette never shows you the same video twice: when your home feed has nothing new, it tops up from your topics, and if there's still nothing new you get fewer picks (that spin isn't counted). If YouTube has no home feed for you (signed out, or watch history off), picks come from your topics.</span>
+            </div>
+            <span class="snooze-note">Never show videos about (kept out of roulette, YouTube's home page and "Up next"; searches you type yourself are left alone):</span>
+            <div class="pick-chips multi" id="ytBlockCategories" role="group" aria-label="Categories to never show"></div>
+            <label class="kw">…or with these words <input id="ytBlockWords" type="text" placeholder="e.g. reaction, prank, mukbang" autocomplete="off"></label>
+            <div class="snooze-row">
+              <span class="snooze-note" id="rouletteHistory">Roulette remembers every video it has shown you.</span>
+              <button type="button" class="link-btn" id="clearRouletteHistory">Start fresh</button>
             </div>
             <b class="fg-title">Tabs</b>
             <label class="mini-toggle"><input type="checkbox" id="ytOneTab"> Keep YouTube to one tab: opening it again switches to the tab you have (a link to a video opens there)</label>

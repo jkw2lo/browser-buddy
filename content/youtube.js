@@ -44,6 +44,7 @@ ANM.YouTube = {
     this.hidden = 0;
     this.showAll = false;
     this.matchers = ANM.ytMatchers(settings.ytCategories || [], settings.ytCustomWords);
+    this.blockers = ANM.ytMatchers(settings.ytBlockCategories || [], settings.ytBlockWords);
     this.epoch = 0; // bumped when settings change, so every tile is decided again
 
     if (settings.ytShortsAsVideos) this.redirectShorts();
@@ -77,6 +78,7 @@ ANM.YouTube = {
     this.settings = next;
     document.documentElement.toggleAttribute('data-anm-hide-mixes', !!next.ytHideMixes);
     this.matchers = ANM.ytMatchers(next.ytCategories || [], next.ytCustomWords);
+    this.blockers = ANM.ytMatchers(next.ytBlockCategories || [], next.ytBlockWords);
     this.epoch++;
     this.hidden = 0;
     this.updateBanner();
@@ -143,7 +145,7 @@ ANM.YouTube = {
     const s = this.settings;
     const excluded = s.ytExcludedChannels || [];
     const useCats = s.ytFilterOn && this.matchers.length;
-    if (!useCats && !excluded.length && !this.epoch) return;
+    if (!useCats && !excluded.length && !this.blockers.length && !this.epoch) return;
     const selectors = [this.HOME_ITEMS, this.SIDE_ITEMS, this.SEARCH_ITEMS];
     let changed = false;
     for (const item of document.querySelectorAll(selectors.join(','))) {
@@ -158,6 +160,8 @@ ANM.YouTube = {
       let verdict = 'keep';
       const tile = excluded.length ? this.readTile(item) : null;
       if (tile && ANM.ytIsExcluded(excluded, tile.channel)) verdict = 'hide';
+      // "Never show" categories: kept off the home page and "Up next" (searches you type are left alone).
+      else if ((home || side) && this.blockers.some((m) => m.re.test(text))) verdict = 'hide';
       else if (cats && !this.matchers.find((m) => m.re.test(text))) {
         this.surpriseCount++;
         verdict = s.ytSurprise && this.surpriseCount % s.ytSurprise === 0 ? 'surprise' : 'hide';
