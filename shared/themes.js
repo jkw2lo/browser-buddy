@@ -108,10 +108,10 @@ ANM.THEMES = {
   }
 };
 
-ANM.THEME_ORDER = ['minimal', 'buddy', 'midnight', 'garden', 'retro'];
+ANM.THEME_ORDER = ['buddy', 'minimal', 'midnight', 'garden', 'retro'];
 
 ANM.getTheme = function (id) {
-  return ANM.THEMES[id] || ANM.THEMES.minimal;
+  return ANM.THEMES[id] || ANM.THEMES.buddy;
 };
 
 // Extra looks for YouTube Focus only (the Focus screen and the clean player), for when you'd like

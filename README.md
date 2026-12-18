@@ -11,16 +11,58 @@ A Chrome extension for a calmer, tidier web. It hides ads and pop-ups, keeps You
 - **Pinned apps.** A small stack of site icons on the edge of every page (Messenger, WhatsApp, YouTube, anything you like). Click to jump to that tab in whatever window it's in; unread counts show as a badge; ⌥1–⌥4 jump from the keyboard; one click brings them all into your current window.
 - **One tab per site.** Open a site you already have open and you're taken to that tab instead, with an easy "open a new tab anyway" when you mean it.
 - **Your time.** See where your browsing time goes (with YouTube split into Shorts, watching and browsing), set gentle daily limits, and add time reminders (e.g. bedtime) that show a full-screen clock.
-- **Your look.** Themes: Minimal, Buddy, Midnight, Garden and Retro, with separate looks for YouTube Focus and the app dock if you want them different.
+- **Your look.** Themes: Buddy (the default), Minimal, Midnight, Garden and Retro, with separate looks for YouTube Focus and the app dock if you want them different.
 
-## Install (developer mode)
+## How to install
 
-1. Open `chrome://extensions`
-2. Turn on **Developer mode** (top right)
-3. Click **Load unpacked** and choose this folder
-4. The settings page opens. Pin the rabbit from the puzzle-piece menu for quick access.
+Browser Buddy isn't in the Chrome Web Store, so you add it to Chrome yourself. It takes about two minutes and works in Chrome, Edge, Brave, Arc and other Chrome-based browsers.
 
-After editing code, click ↻ on the extension card, then reload the tab you're testing.
+### 1. Download it
+
+- On this page, click the green **Code** button, then **Download ZIP**.
+- Open your Downloads folder and double-click `browser-buddy-main.zip` to unzip it. You'll get a folder called **browser-buddy-main**.
+- Move that folder somewhere it can stay, such as your Documents folder. Chrome loads the extension from this folder every time it starts, so don't delete it or leave it in Downloads where it might get cleaned up.
+
+### 2. Add it to Chrome
+
+1. In Chrome's address bar, type `chrome://extensions` and press Enter.
+2. Turn on **Developer mode** with the switch in the top-right corner.
+3. Click **Load unpacked** (top left).
+4. Choose the **browser-buddy-main** folder (the one that has `manifest.json` inside it) and click **Select**.
+
+Browser Buddy now appears in your list of extensions, and its settings page opens in a new tab.
+
+### 3. Pin it to the toolbar
+
+Click the puzzle-piece icon to the right of the address bar, then click the pin next to **Browser Buddy**. The teal rabbit button stays in your toolbar from then on: click it to turn things on or off, pause a site, or open the settings.
+
+### 4. Check it's working
+
+- Visit any news or recipe site. Where an ad used to be, you'll see a small card with the rabbit and a note like *"Your buddy tidied this ad away."* The number on the rabbit button counts blocked ad requests on that page.
+- Go to youtube.com. Instead of the usual home page you'll see a calm screen that asks *"What do you want to put on?"*. That's YouTube Focus. Click **Regular YouTube** at the top if you need the normal page for a moment.
+- Look at the right edge of any page for the small round icons (YouTube, Messenger, WhatsApp). Those are your pinned apps.
+- To change any of it, click the rabbit button, then **Customize everything**.
+
+### Updating to a newer version
+
+Download the ZIP again, unzip it, and replace your old **browser-buddy-main** folder with the new one, keeping the same name and place. Then go to `chrome://extensions` and click the ↻ (reload) arrow on the Browser Buddy card. Your settings are kept.
+
+If you used git instead (`git clone https://github.com/jkw2lo/browser-buddy.git`), run `git pull` in that folder, then click ↻.
+
+### Removing it
+
+Go to `chrome://extensions` and click **Remove** on the Browser Buddy card. You can then delete the folder.
+
+### If something's not right
+
+- **"Manifest file is missing or unreadable"**: you picked the wrong folder. Choose the one that has `manifest.json` directly inside it. Unzipping sometimes creates a folder inside a folder.
+- **Nothing changes on a page that was already open**: reload the page. Tabs opened before you installed Browser Buddy don't have it yet.
+- **Chrome warns about developer-mode extensions when it starts**: that's normal for anything installed this way. Click away or **Keep** and it carries on working.
+- **A site looks broken**: click the rabbit button and switch off **This site** to pause Browser Buddy there.
+
+### For developers
+
+After editing the code, click ↻ on the extension card in `chrome://extensions`, then reload the tab you're testing. The `dev/` folder has test pages that run the scripts without installing.
 
 ## Privacy
 
@@ -36,7 +78,7 @@ No analytics, no accounts, no servers of its own.
 
 ### YouTube Focus
 
-Settings → **Your time & YouTube** → **YouTube Focus** (or the switch in the toolbar popup). For when you open YouTube to find something to put on and end up scrolling. With it on, youtube.com's home page and search results page are covered by one calm screen.
+Settings → **Your time & YouTube** → **YouTube Focus** (on by default; also a switch in the toolbar popup). For when you open YouTube to find something to put on and end up scrolling. With it on, youtube.com's home page and search results page are covered by one calm screen.
 
 - **Just a search bar**: no recommendations, no search suggestions. Category chips under the bar run a search in one click; in settings they're a list you can reorder, each with a name, the words it searches for and an optional "this week only". Results come 4 at a time (2–8), with **← Previous / Next →** between sets, up to 5 sets per search (adjustable). The search box clears with × or Esc.
 - **Video roulette**: 1–6 random picks from your YouTube home feed and a big **Hit me** button, with a set number of spins per hour. Picks stay put when you reload, so only Hit me changes them. Signed out (or with watch history off), picks come from your topics instead.
