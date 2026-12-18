@@ -54,6 +54,8 @@ ANM.DEFAULTS = {
   // YouTube calm mode
   ytHideShorts: true,      // hide Shorts shelves, tabs and Shorts in feeds
   ytShortsAsVideos: false, // open Shorts links as regular videos (no endless swipe)
+  ytBlockCategories: [],   // "never show": categories kept out of roulette and YouTube's recommendations
+  ytBlockWords: '',        // …and your own words, comma separated
   ytHideMixes: true,       // no YouTube Mixes (endless auto-made playlists): never picked by Focus, hidden from recommendations
   ytFilterOn: true,        // only recommend videos from the categories below
   ytCategories: ['music', 'cooking', 'informative', 'nature', 'travel'],

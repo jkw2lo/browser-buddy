@@ -1042,7 +1042,8 @@ ANM.YTFocus = {
 
   async saveRoulette() {
     const st = this.roulette;
-    const data = { spins: st.spins, current: st.current, seen: st.seen.slice(-200), source: st.source };
+    // Every video roulette has shown, so it never shows one again (the last 3,000 is plenty).
+    const data = { spins: st.spins, current: st.current, seen: [...new Set(st.seen)].slice(-3000), source: st.source };
     if (ANM.hasChromeStorage) {
       try { await chrome.storage.local.set({ [this.ROULETTE_KEY]: data }); } catch (e) {}
     } else {
@@ -1099,10 +1100,11 @@ ANM.YTFocus = {
     this.$('.hit').classList.remove('rolling');
     this.rouletteBusy = false;
     if (!picks.length) {
-      this.rouletteError = "Couldn't find anything new just now. That spin wasn't counted, so try again in a bit.";
+      this.rouletteError = "You've seen everything new YouTube has for you right now, and roulette never repeats a video. That spin wasn't counted: try again later.";
       this.renderRoulette();
       return;
     }
+    if (picks.length < n) this.rouletteNote = `Only ${picks.length} new ${picks.length === 1 ? 'video' : 'videos'} right now (roulette never repeats one).`;
     st.spins.push(Date.now());
     st.current = picks;
     st.seen.push(...picks.map((v) => v.id));
@@ -1110,37 +1112,44 @@ ANM.YTFocus = {
     this.renderRoulette();
   },
 
-  // Pick `n` videos at random, skipping excluded channels, Shorts, what's on screen (`avoid`) and,
-  // while there's enough to choose from, anything shown recently.
+  // Pick up to `n` videos at random that roulette has never shown you, skipping excluded channels,
+  // "never show" categories, Mixes and Shorts. It reads YouTube's home feed (loading more of it if
+  // needed), then tops up from searches on your topics; if there still aren't `n` new videos you get
+  // fewer picks, never a repeat.
   async draw(n, avoid) {
     this.rouletteError = '';
+    this.rouletteNote = '';
     const st = this.roulette, s = this.settings;
-    let pool = [], source = s.ytRouletteSource === 'topics' ? 'topics' : 'feed';
-    if (source === 'feed') {
-      pool = await this.feedPool(n + avoid.size + 6);
-      if (pool.filter((v) => !avoid.has(v.id)).length < n) {
-        // Signed out, or watch history is off: YouTube has no home feed to give. Use your topics.
-        source = 'topics';
-        pool = [...pool, ...(await this.topicPool().catch(() => []))];
-      }
-    } else {
-      pool = await this.topicPool().catch(() => []);
+    const seen = new Set([...st.seen, ...avoid]);
+    const blockers = ANM.ytMatchers(s.ytBlockCategories || [], s.ytBlockWords);
+    const ok = (v) => v && v.id && !seen.has(v.id) && !this.excluded(v) && !this.hiddenMix(v) && !this.blockedBy(blockers, v);
+    const fromFeed = new Map(), fromTopics = new Map();
+    const take = (list, into) => { for (const v of list || []) if (ok(v) && !fromFeed.has(v.id) && !fromTopics.has(v.id)) into.set(v.id, v); };
+    const want = n + 4; // a little extra to choose from
+    if (s.ytRouletteSource !== 'topics') {
+      take(await this.feedPool((items) => items.filter(ok).length >= want), fromFeed);
     }
-    st.source = source;
-    const unique = new Map();
-    for (const v of pool) if (!unique.has(v.id) && !avoid.has(v.id) && !this.excluded(v) && !this.hiddenMix(v)) unique.set(v.id, v);
-    let choices = [...unique.values()];
-    const seen = new Set(st.seen);
-    const fresh = choices.filter((v) => !seen.has(v.id));
-    if (fresh.length >= n) choices = fresh;
-    this.shuffle(choices);
-    // With the category filter on, videos that match your categories go first.
+    if (fromFeed.size < n) {
+      // The feed has nothing new left (or YouTube has no home feed for you): search your topics.
+      take(await this.topicPool(want - fromFeed.size, (v) => ok(v) && !fromFeed.has(v.id)).catch(() => []), fromTopics);
+    }
+    st.source = fromTopics.size && fromFeed.size ? 'mixed' : fromTopics.size ? 'topics' : 'feed';
+    // Feed picks first (they're YouTube's picks for you), then topic picks; with the category filter
+    // on, videos that match your categories go first.
+    let choices = [...this.shuffle([...fromFeed.values()]), ...this.shuffle([...fromTopics.values()])];
     const matchers = s.ytFilterOn ? ANM.ytMatchers(s.ytCategories || [], s.ytCustomWords) : [];
     if (matchers.length) {
       const fits = (v) => matchers.some((m) => m.re.test(`${v.title} ${(v.channel && v.channel.name) || ''}`));
-      choices.sort((a, b) => fits(b) - fits(a));
+      choices = [...choices.filter(fits), ...choices.filter((v) => !fits(v))];
     }
     return choices.slice(0, n);
+  },
+
+  // A "never show" category or word matches the title or channel.
+  blockedBy(blockers, v) {
+    if (!blockers.length) return false;
+    const text = `${v.title || ''} ${(v.channel && v.channel.name) || ''}`;
+    return blockers.some((m) => m.re.test(text));
   },
 
   shuffle(a) {
@@ -1152,7 +1161,9 @@ ANM.YTFocus = {
   },
 
   // Videos from YouTube's own home feed, which keeps loading underneath the Focus screen.
-  async feedPool(want) {
+  // `enough(items)` says when there's enough to choose from; until then it scrolls YouTube's
+  // (hidden) page to load more, a few times at most.
+  async feedPool(enough) {
     if (this.pageFor(location.pathname) !== 'home') return [];
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const read = () => {
@@ -1168,24 +1179,25 @@ ANM.YTFocus = {
     };
     const empty = () => !!document.querySelector('ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer, ytd-browse[page-subtype="home"] ytd-background-promo-renderer');
     let items = read();
-    // Give the feed a few seconds to show up on a fresh page load.
-    for (let t = 0; t < 20 && items.length < want && !empty(); t++) {
-      if (items.length && t > 6) break;
+    // Give the feed a few seconds to show up on a fresh page load (not needed once it's there).
+    for (let t = 0; t < 20 && !items.length && !empty(); t++) {
       await sleep(300);
       items = read();
     }
-    // Not enough yet: nudge YouTube to load more by scrolling its (hidden) page to the bottom.
-    for (let round = 0; round < 2 && items.length && items.length < want; round++) {
+    // Not enough new ones yet: load more of the feed.
+    for (let round = 0; round < 5 && items.length && !enough(items); round++) {
       const before = items.length;
       window.scrollTo(0, document.documentElement.scrollHeight);
       for (let t = 0; t < 8 && items.length === before; t++) { await sleep(300); items = read(); }
       window.scrollTo(0, 0);
+      if (items.length === before) break; // the feed has no more
     }
     return items;
   },
 
-  // Videos from a couple of searches on your calm-mode topics (categories and your own keywords).
-  async topicPool() {
+  // Videos from searches on your calm-mode topics (categories and your own keywords), a word at a
+  // time (and a second page of each) until there are `need` new ones (as judged by `ok`).
+  async topicPool(need = 8, ok = () => true) {
     const s = this.settings;
     const words = String(s.ytCustomWords || '').split(',').map((w) => w.trim()).filter(Boolean);
     for (const id of s.ytCategories || []) {
@@ -1194,8 +1206,19 @@ ANM.YTFocus = {
     }
     if (!words.length) words.push('relaxing music', 'documentary', 'cooking', 'nature');
     this.shuffle(words);
-    const pages = await Promise.all(words.slice(0, 2).map((w) => this.searchPage(w).catch(() => ({ videos: [] }))));
-    return pages.flatMap((p) => p.videos);
+    const out = [], fresh = new Set();
+    const none = { videos: [], next: null };
+    const keep = (pages) => { for (const p of pages) { out.push(...p.videos); p.videos.filter(ok).forEach((v) => fresh.add(v.id)); } };
+    // Three words at a time (in parallel), then the next page of each, then three more words.
+    for (let i = 0; i < 6 && fresh.size < need; i += 3) {
+      const batch = words.slice(i, i + 3);
+      if (!batch.length) break;
+      const first = await Promise.all(batch.map((w) => this.searchPage(w).catch(() => none)));
+      keep(first);
+      if (fresh.size >= need) break;
+      keep(await Promise.all(first.map((p, j) => (p.next ? this.searchPage(batch[j], p.next).catch(() => none) : none))));
+    }
+    return out;
   },
 
   startTick() {
@@ -1224,12 +1247,12 @@ ANM.YTFocus = {
       this.placeholders(ghosts, loading);
       [...ghosts.children].forEach((g, i) => { g.style.setProperty('--i', (busyAll ? 0 : st.current.length) + i); grid.appendChild(g); });
     }
-    const src = st.source === 'topics' ? 'from your topics' : 'from your home feed';
+    const src = st.source === 'topics' ? 'from your topics' : st.source === 'mixed' ? 'from your home feed and your topics' : 'from your home feed';
     const fellBack = st.source === 'topics' && this.settings.ytRouletteSource !== 'topics';
     sec.querySelector('.sub').textContent = `${n} random ${n === 1 ? 'pick' : 'picks'} ${src}` +
       (fellBack ? '. YouTube has no home feed for you right now (signed out, or watch history is off).' : '');
     const status = sec.querySelector('.status');
-    status.textContent = this.rouletteError || (!busyAll && !loading && !st.current.length ? 'Nothing to pick from yet. Try a spin, or switch the roulette to your topics in settings.' : '');
+    status.textContent = this.rouletteError || this.rouletteNote || (!busyAll && !loading && !st.current.length ? 'Nothing to pick from yet. Try a spin, or switch the roulette to your topics in settings.' : '');
     this.renderSpins();
   },
 

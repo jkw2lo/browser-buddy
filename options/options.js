@@ -398,6 +398,23 @@ function lookSwatch(t) {
   return `<span class="look-sw" aria-hidden="true" style="background:${c.bg};border-color:${c.border}"><i style="background:${c.surface};border-color:${c.border}"></i><b style="background:${c.accent}"></b></span>`;
 }
 
+// Roulette's memory of what it has shown (chrome.storage.local, or localStorage on dev pages).
+async function readRoulette() {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) return (await chrome.storage.local.get({ ytRoulette: {} })).ytRoulette || {};
+  try { return JSON.parse(localStorage.getItem('anm-ytRoulette') || '{}'); } catch (e) { return {}; }
+}
+async function writeRoulette(st) {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) return chrome.storage.local.set({ ytRoulette: st });
+  localStorage.setItem('anm-ytRoulette', JSON.stringify(st));
+}
+async function renderRouletteHistory() {
+  const n = ((await readRoulette()).seen || []).length;
+  $('rouletteHistory').textContent = n
+    ? `Roulette has shown you ${n.toLocaleString()} ${n === 1 ? 'video' : 'videos'} and won't show ${n === 1 ? 'it' : 'them'} again.`
+    : "Roulette hasn't shown you anything yet. It never shows the same video twice.";
+  $('clearRouletteHistory').hidden = !n;
+}
+
 function renderYTFocus() {
   $('ytFocusOn').checked = settings.ytFocusOn;
   $('ytFocusBox').hidden = !settings.ytFocusOn;
@@ -425,6 +442,18 @@ function renderYTFocus() {
   fillSelect($('ytRouletteCount'), [1, 2, 3, 4, 5, 6].map((n) => [n, String(n)]), settings.ytRouletteCount);
   fillSelect($('ytRouletteSpins'), [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, 'No limit']], settings.ytRouletteSpins);
   $('ytRouletteSource').value = settings.ytRouletteSource;
+  const block = $('ytBlockCategories');
+  block.innerHTML = '';
+  for (const id of ANM.YT_CATEGORY_ORDER) {
+    const c = ANM.YT_CATEGORIES[id];
+    const on = (settings.ytBlockCategories || []).includes(id);
+    const b = el('button', { type: 'button', 'aria-pressed': String(on), 'data-key': 'ytblock:' + id, title: on ? `Showing no ${c.name}` : `Never show ${c.name}` },
+      ANM.escapeHTML(`${on ? '🚫' : c.emoji} ${c.name}`));
+    b.addEventListener('click', () => save({ ytBlockCategories: on ? settings.ytBlockCategories.filter((x) => x !== id) : [...(settings.ytBlockCategories || []), id] }));
+    block.appendChild(b);
+  }
+  if (document.activeElement !== $('ytBlockWords')) $('ytBlockWords').value = settings.ytBlockWords || '';
+  renderRouletteHistory();
   $('ytFocusCleanPlayer').checked = settings.ytFocusCleanPlayer;
   $('ytFocusEndReturn').checked = settings.ytFocusEndReturn;
   fillSelect($('ytFocusBarHide'), [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [300, '5 minutes'], [600, '10 minutes'], [900, '15 minutes'], [0, 'Never']], settings.ytFocusBarHide);
@@ -653,6 +682,12 @@ function wireFocus() {
     $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));
   }
   $('ytRouletteSource').addEventListener('change', (e) => save({ ytRouletteSource: e.target.value }));
+  $('ytBlockWords').addEventListener('change', (e) => save({ ytBlockWords: e.target.value }));
+  $('clearRouletteHistory').addEventListener('click', async () => {
+    const st = await readRoulette();
+    await writeRoulette({ ...st, seen: (st.current || []).map((v) => v.id) }); // keep what's on screen
+    renderRouletteHistory();
+  });
   wireCategories();
   $('addExcluded').addEventListener('submit', (e) => {
     e.preventDefault();

@@ -204,6 +204,8 @@ h2 { margin: 0; font-size: 18px; font-weight: 800; }
 .add-site select { border-radius: 999px; }
 .yt-filter { margin-top: 12px; padding: 14px 16px; border-radius: calc(var(--radius) * .7); background: var(--bg); border: 1px solid var(--border); }
 .yt-filter[hidden] { display: none; }
+#ytBlockCategories button[aria-pressed="true"] { background: #e5484d; border-color: #e5484d; color: #fff; }
+#ytBlockCategories { margin-bottom: 4px; }
 .pick-chips.multi button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .kw { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; font-weight: 650; }
 .kw input { font: inherit; font-weight: 400; color: var(--ink); background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 12px; }
