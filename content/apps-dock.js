@@ -7,6 +7,8 @@
 // Its look can differ from Browser Buddy's theme (Settings → Pinned apps). The background (apps.js)
 // keeps it up to date. Chrome doesn't let extensions draw on its own pages (new tab, settings, the
 // Web Store, PDFs); the toolbar popup and ⌥1–⌥4 cover those.
+// Page zoom (⌘+ / ⌘−) doesn't change it: it's scaled back so it's the same size and distance from
+// the window's edge on every tab, whatever each page's zoom.
 var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.AppsDock = {
@@ -14,13 +16,16 @@ ANM.AppsDock = {
     if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
     this.settings = await ANM.loadSettings();
     this.state = null;
+    this.zoom = 1;
     this.render();
     if (this.hasRuntime()) {
       chrome.runtime.onMessage.addListener((msg) => {
         if (msg && msg.type === 'appsState') { this.state = msg.apps; this.render(); }
+        if (msg && msg.type === 'pageZoom') this.setZoom(msg.zoom);
       });
       this.refresh();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) this.refresh(); });
+      this.readZoom();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.refresh(); this.readZoom(); } });
     }
     ANM.onSettingsChanged((next) => { this.settings = next; this.render(); this.refresh(); });
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.render());
@@ -35,6 +40,19 @@ ANM.AppsDock = {
     try {
       chrome.runtime.sendMessage({ type: 'appsState' }).then((apps) => { if (Array.isArray(apps)) { this.state = apps; this.render(); } }).catch(() => {});
     } catch (e) {}
+  },
+
+  // Only the background can read a tab's zoom (tabs.getZoom); it also tells us when it changes.
+  readZoom() {
+    if (!this.hasRuntime()) return;
+    try { chrome.runtime.sendMessage({ type: 'pageZoom' }).then((z) => this.setZoom(z)).catch(() => {}); } catch (e) {}
+  },
+
+  setZoom(z) {
+    z = +z > 0 ? +z : 1;
+    if (z === this.zoom) return;
+    this.zoom = z;
+    this.render();
   },
 
   apps() {
@@ -67,7 +85,9 @@ ANM.AppsDock = {
     // Leave room for the pop-up dock's tab when it's on the same side.
     const shared = s.popupMode === 'dock' && (s.dockSide || 'right') === (s.appsSide || 'right');
     const y = typeof s.appsY === 'number' ? Math.min(0.95, Math.max(0.05, s.appsY)) : null;
-    this.host.setAttribute('style', ANM.themeVars(theme) + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
+    // --anm-unzoom undoes the page zoom: the dock is scaled by it, and so is its gap from the edge.
+    // (top is a % of the window, which zoom doesn't change.)
+    this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
     this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
     const nav = this.root.querySelector('.dock');
     const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, a.open, a.unread, a.here, a.elsewhere, (a.icon || '').length]));
@@ -188,10 +208,11 @@ ANM.AppsDock = {
   },
 
   CSS: `
-    :host { all: initial; position: fixed; top: 50%; z-index: 2147483200; transform: translateY(-50%); font-family: var(--anm-font); }
+    :host { all: initial; position: fixed; top: 50%; z-index: 2147483200; transform: translateY(-50%) scale(var(--anm-unzoom, 1));
+      font-family: var(--anm-font); }
     :host(.shared) { top: 30%; }
-    :host(.right) { right: 10px; }
-    :host(.left) { left: 10px; }
+    :host(.right) { right: calc(10px * var(--anm-unzoom, 1)); transform-origin: right center; }
+    :host(.left), :host(.dragging) { left: calc(10px * var(--anm-unzoom, 1)); transform-origin: left center; }
     .dock { display: flex; flex-direction: column; gap: 8px; padding: 7px; border-radius: 999px;
       background: color-mix(in srgb, var(--anm-surface) 82%, transparent); border: 1px solid var(--anm-border);
       box-shadow: 0 6px 22px rgba(0,0,0,.14); backdrop-filter: blur(8px); transition: transform .25s ease, opacity .25s ease; }
