@@ -101,13 +101,15 @@ async function checkLimits(state, day, s) {
   }
   const over = limits.find((l) => l.now && l.minutes && l.used >= l.minutes * 60);
   if (!over) return;
-  const { activeReminder } = await chrome.storage.session.get('activeReminder');
-  if (activeReminder) return;
+  if (await getActiveReminder()) return;
   const { limitLog = {} } = await chrome.storage.local.get('limitLog');
   const log = limitLog[over.id];
   // After a nudge, the next one comes after 10 more minutes there.
   if (log && log.day === ANM.dayKey() && Date.now() - log.last < 10 * 60e3) return;
+  const today = new Date();
   const active = {
+    // It's about today's total, so it's over at midnight.
+    end: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime(),
     id: over.id, kind: 'limit', hosts: over.hosts, label: `${over.name} limit`, snoozes: 0, at: Date.now(), every: 10, noSnooze: true,
     note: `You've spent ${ANM.formatDuration(over.used)} on ${over.name} today. Your limit is ${over.minutes} min.`
   };

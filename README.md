@@ -110,6 +110,8 @@ Settings → **One tab per site** (starts with Messenger, WhatsApp Web and the b
 
 Settings → **Time reminders**. Each reminder is a time window (e.g. Bedtime, 11 PM – 6 AM, check in every 30 min). While you're inside it, every tab shows a full-screen clock when it starts and again after each dismiss. Snoozes get shorter each time; dismissing takes the small challenge you pick (hold, type a phrase, wait, or a quick sum).
 
+While a reminder is up, the page underneath gets no key presses, so typing the phrase can't pause or mute a video. A reminder left on screen goes away by itself when its window ends (daily limit nudges: at midnight). Being away for 4 hours or more during a night window (one that covers 3 AM) counts as having gone to bed: the reminder is gone when you're back, and there are no more check-ins until the next window.
+
 ### Your time
 
 Settings → **Your time & YouTube**. Counts active time on the tab in front of you (a playing video counts even with hands off), with YouTube split into Shorts, watching, browsing and background. Five weeks kept, locally. Daily limits (Shorts, all of YouTube, any site) show the full-screen clock on that site.

@@ -53,7 +53,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 const TICK = 'reminder-tick';
 
-// What happened in each window: { [id]: { win: windowStart, last: lastShownAt, headsUp: windowStart } }
+// What happened in each window:
+// { [id]: { win: windowStart, last: lastShownAt, rested: away long enough to have slept, headsUp: windowStart } }
 async function getLog() { return (await chrome.storage.local.get({ reminderLog: {} })).reminderLog; }
 const setLog = (reminderLog) => chrome.storage.local.set({ reminderLog });
 
@@ -65,6 +66,8 @@ async function scheduleReminders() {
     checkReminders();
   } else {
     chrome.alarms.clear(TICK);
+    await checkReminders(); // takes down one that's still on screen
+    await chrome.storage.local.remove('lastHere'); // not kept up to date while no reminder is on
   }
   // clean up alarms from the old one-time-reminder version
   for (const a of await chrome.alarms.getAll()) if (/^(rem:|pre:|snooze$)/.test(a.name)) chrome.alarms.clear(a.name);
@@ -91,6 +94,39 @@ async function broadcast(msg) {
   chrome.runtime.sendMessage(msg).catch(() => {});
 }
 
+// The reminder that's on screen, or null. One that has run past its end is taken down.
+async function getActiveReminder() {
+  const { activeReminder: a } = await chrome.storage.session.get('activeReminder');
+  if (a && a.end && Date.now() >= a.end) { await clearActiveReminder(); return null; }
+  return a || null;
+}
+async function clearActiveReminder() {
+  await chrome.storage.session.remove('activeReminder');
+  await broadcast({ type: 'reminderHide' });
+}
+
+// Away this long during a night window = you went to bed. The reminder did its job, so it's gone when
+// you're back, and stays gone for the rest of that window.
+const REST_MS = 4 * 3600e3;
+
+// If you've just come back to the computer after a long time away (idle, locked, asleep or Chrome
+// closed), when you left; otherwise null.
+async function backSince(now) {
+  if (await chrome.idle.queryState(60) !== 'active') return null;
+  const { lastHere } = await chrome.storage.local.get('lastHere');
+  await chrome.storage.local.set({ lastHere: now });
+  return lastHere && now - lastHere >= REST_MS ? lastHere : null;
+}
+
+// Does this window cover 3 AM? (A long lunch shouldn't switch off a daytime break reminder.)
+function isNightWindow(win) {
+  const d = new Date(win.start);
+  return [0, 1].some((add) => {
+    const three = new Date(d.getFullYear(), d.getMonth(), d.getDate() + add, 3).getTime();
+    return three >= win.start && three < win.end;
+  });
+}
+
 let checking = false;
 async function checkReminders() {
   if (checking) return;
@@ -98,19 +134,38 @@ async function checkReminders() {
   try {
     const s = await ANM.loadSettings();
     const now = Date.now();
-    const { activeReminder } = await chrome.storage.session.get('activeReminder');
-    if (activeReminder) return; // already on screen
-    const { snoozed } = await chrome.storage.session.get('snoozed');
     const log = await getLog();
+    const left = await backSince(now);
+    if (left) {
+      for (const r of s.reminders) {
+        const win = r.on && ANM.currentReminderWindow(r, now);
+        if (win && isNightWindow(win) && now - Math.max(left, win.start) >= REST_MS) {
+          log[r.id] = { ...log[r.id], win: win.start, rested: true };
+        }
+      }
+      await setLog(log);
+    }
+    const active = await getActiveReminder();
+    if (active && active.kind === 'limit') return; // already on screen
+    if (active) {
+      // Still on screen: leave it up only while its window is on and you haven't slept since.
+      const r = s.reminders.find((x) => x.id === active.id);
+      const win = r && r.on && ANM.currentReminderWindow(r, now);
+      const entry = log[active.id] || {};
+      if (win && win.start === active.win && !(entry.win === win.start && entry.rested)) return;
+      await clearActiveReminder();
+    }
+    const { snoozed } = await chrome.storage.session.get('snoozed');
     for (const r of s.reminders) {
       if (!r.on) continue;
       const entry = log[r.id] || {};
       const win = ANM.currentReminderWindow(r, now);
       if (win) {
-        if (entry.win !== win.start) { entry.win = win.start; entry.last = 0; } // a new window began
+        if (entry.win !== win.start) { entry.win = win.start; entry.last = 0; entry.rested = false; } // a new window began
         const snoozedHere = snoozed && snoozed.id === r.id && snoozed.win === win.start;
         let due;
-        if (snoozedHere) due = now >= snoozed.until;
+        if (entry.rested) due = false;
+        else if (snoozedHere) due = now >= snoozed.until;
         else if (!entry.last) due = true; // first check-in of this window
         else due = r.every > 0 && now - entry.last >= r.every * 60e3;
         if (due) {
@@ -137,7 +192,7 @@ async function checkReminders() {
 
 async function fireReminder(r, win, snoozes, s) {
   const active = {
-    id: r.id, label: r.label, note: r.note || '', snoozes, win: win.start, at: Date.now(),
+    id: r.id, label: r.label, note: r.note || '', snoozes, win: win.start, end: win.end, at: Date.now(),
     until: ANM.clockLabel(win.end, s.reminderLook.clock), every: r.every || 0
   };
   await chrome.storage.session.set({ activeReminder: active });
@@ -158,6 +213,10 @@ async function fireReminder(r, win, snoozes, s) {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === TICK) checkReminders(); });
+// Back at the computer: check right away instead of at the next tick.
+chrome.idle.onStateChanged.addListener(async (state) => {
+  if (state === 'active' && await chrome.alarms.get(TICK)) checkReminders();
+});
 
 async function endReminder(snooze) {
   const s = await ANM.loadSettings();
@@ -191,7 +250,7 @@ chrome.tabs.onZoomChange.addListener(({ tabId, newZoomFactor }) => {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg) return;
   if (msg.type === 'getActiveReminder') {
-    Promise.all([chrome.storage.session.get('activeReminder'), ANM.loadSettings()]).then(([{ activeReminder: a }, s]) => {
+    Promise.all([getActiveReminder(), ANM.loadSettings()]).then(([a, s]) => {
       // A limit nudge only covers that site's tabs; time reminders cover every tab.
       const host = sender.tab ? hostOf(sender.tab.url) : null;
       const applies = a && (a.kind !== 'limit' || (sender.tab && a.hosts.some((h) => ANM.hostMatches(host, h))));
