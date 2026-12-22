@@ -5,7 +5,7 @@ A Chrome extension for a calmer, tidier web. It hides ads and pop-ups, keeps You
 ## What it does
 
 - **Ads, hidden.** Known ad networks are blocked before they load; leftover ad slots become a quiet note, a soft blank, or vanish. Optional **Seasons** style: each hidden ad sends a few petals, leaves or snowflakes drifting down.
-- **Pop-ups, tucked away.** Newsletter boxes, cookie banners and ad-blocker nags slide into a small side dock instead of covering the page (or are blocked outright).
+- **Pop-ups, tucked away.** Newsletter boxes, cookie banners, log-in walls and ad-blocker nags slide into a small side dock instead of covering the page (or are blocked outright).
 - **Google, real results first.** Sponsored results move below the real ones, folded away.
 - **YouTube Focus.** youtube.com's home page becomes one calm screen: a plain search bar (a few results at a time, with your own category shortcuts), a "video roulette" with a limited number of spins an hour, or your saved videos. Videos play in a clean, distraction-free player; channels you never want to see can be excluded; Shorts and Mixes can be hidden; YouTube ads are fast-forwarded.
 - **Pinned apps.** A small stack of site icons on the edge of every page (Messenger, WhatsApp, YouTube, anything you like). Click to jump to that tab in whatever window it's in; unread counts show as a badge; ⌥1–⌥4 jump from the keyboard; one click brings them all into your current window.
@@ -150,6 +150,7 @@ Settings → **Your time & YouTube**. Counts active time on the tab in front of 
 ## Known limits
 
 - Pop-up detection is a best guess. If a site's own dialog gets tucked away, click **Show** in the dock, or pause the site.
+- Log-in walls over a page you're reading are tucked away unless you clicked something like "Log in" or "Join"; pages that are only a log-in form are left alone. If a site doesn't send the rest of a page until you log in, hiding the box can't bring it back.
 - Google and YouTube change their pages often. Sponsored results are found by their "Sponsored" label (English works best). If YouTube ads slip through, check `content/yt-prune.js`, then `content/video.js`.
 - Ads stitched into a video stream (some YouTube tests, Hulu, Twitch) can't be removed, only fast-forwarded where possible.
 - Chrome doesn't let extensions draw on its own pages (new tab, settings, Web Store, PDFs); the toolbar popup covers those.
