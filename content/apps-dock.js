@@ -12,6 +12,9 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 ANM.AppsDock = {
   async start() {
     if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+    // Not drawn until the background has answered: before that there's only Chrome's icon cache to go
+    // on, which can hold an icon with an old alert on it.
+    this.waiting = !!this.hasRuntime();
     this.settings = await ANM.loadSettings();
     this.state = null;
     this.render();
@@ -24,6 +27,14 @@ ANM.AppsDock = {
     }
     ANM.onSettingsChanged((next) => { this.settings = next; this.render(); this.refresh(); });
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.render());
+    if (this.waiting) setTimeout(() => { this.waiting = false; this.render(); }, 1500); // no answer: draw it anyway
+    // Only front tabs are kept up to date, so drop the counts when this one is left: coming back to it
+    // mustn't flash a number you've since read.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden || !this.state) return;
+      this.state = this.state.map((a) => ({ ...a, unread: 0 }));
+      this.render();
+    });
   },
 
   hasRuntime() {
@@ -51,6 +62,7 @@ ANM.AppsDock = {
   },
 
   render() {
+    if (this.waiting && !this.state) return;
     const apps = this.apps();
     const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
     if (!apps.length || fullscreen) { if (this.host) this.host.style.display = 'none'; return; }
@@ -84,7 +96,7 @@ ANM.AppsDock = {
       b.title = `${a.name}${unread}${status}${i < 4 ? `  ·  ⌥${i + 1}` : ''}\n⌘-click for a new tab · drag to move`;
       const letter = ANM.escapeHTML((a.name || '?').trim().charAt(0).toUpperCase());
       // The app's own kept icon (never one with an unread number on it), else Chrome's icon cache.
-      b.innerHTML = `<span class="face"><img alt="" src="${ANM.escapeHTML(a.icon || this.icon(a.url))}"><i class="letter">${letter}</i></span>`
+      b.innerHTML = `<span class="face"><img alt="" src="${ANM.escapeHTML(a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url))}"><i class="letter">${letter}</i></span>`
         + (a.unread ? `<b class="badge">${a.unread > 99 ? '99+' : a.unread}</b>` : '');
       const img = b.querySelector('img');
       // Chrome's icon cache answers sites it hasn't seen with a plain grey globe (16×16); use the letter then.

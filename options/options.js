@@ -575,7 +575,7 @@ function renderApps() {
   list.forEach((a, i) => {
     const li = el('li', { class: 'app-row' });
     li.innerHTML = `
-      <span class="app-ic">${(appIcons[a.id] && appIcons[a.id].src) || favicon(a.url) ? `<img alt="" src="${ANM.escapeHTML((appIcons[a.id] && appIcons[a.id].src) || favicon(a.url))}">` : ''}<i>${ANM.escapeHTML((a.name || '?').charAt(0).toUpperCase())}</i></span>
+      <span class="app-ic">${ANM.builtInAppIcon(a.url) || (appIcons[a.id] && appIcons[a.id].src) || favicon(a.url) ? `<img alt="" src="${ANM.escapeHTML(ANM.builtInAppIcon(a.url) || (appIcons[a.id] && appIcons[a.id].src) || favicon(a.url))}">` : ''}<i>${ANM.escapeHTML((a.name || '?').charAt(0).toUpperCase())}</i></span>
       <input class="a-name" type="text" aria-label="Name" data-key="app:${i}:name">
       <input class="a-url" type="text" aria-label="Address" data-key="app:${i}:url">
       <span class="a-key">${i < 4 ? '⌥' + (i + 1) : ''}</span>
