@@ -183,6 +183,11 @@ async function endReminder(snooze) {
   broadcast({ type: 'reminderHide' });
 }
 
+// Tell a tab when its page zoom changes (zoom is per site, so every tab of that site hears it).
+chrome.tabs.onZoomChange.addListener(({ tabId, newZoomFactor }) => {
+  chrome.tabs.sendMessage(tabId, { type: 'pageZoom', zoom: newZoomFactor }).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg) return;
   if (msg.type === 'getActiveReminder') {
@@ -207,6 +212,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     // From a page: that tab. From the toolbar popup: the tab it was opened over.
     (sender.tab ? Promise.resolve(sender.tab) : msg.tabId ? chrome.tabs.get(msg.tabId).catch(() => null) : Promise.resolve(null))
       .then((here) => ANM.Apps.stateFor(here)).then(reply, () => reply([]));
+    return true;
+  }
+  // The tab's page zoom (⌘+ / ⌘−), so the dock can stay the same size at any zoom.
+  if (msg.type === 'pageZoom') {
+    if (!sender.tab) return;
+    chrome.tabs.getZoom(sender.tab.id).then(reply, () => reply(1));
     return true;
   }
   if (msg.type === 'appOpen') ANM.Apps.jump(msg.id, sender.tab, msg.windowId);
