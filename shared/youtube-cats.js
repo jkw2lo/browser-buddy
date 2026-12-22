@@ -94,11 +94,30 @@ ANM.focusCategories = function (settings) {
   return list;
 };
 
-// The chips to show under the search bar. "This week only" is YouTube's own filter (videos, this week).
+// The chips to show under the search bar. "This week only" (recent) caps how far back the search goes.
 ANM.focusChips = function (settings) {
   return ANM.focusCategories(settings).filter((c) => c && (c.q || c.label)).map((c) => ({
-    id: c.id, emoji: c.emoji || '', label: c.label || c.q, q: c.q || c.label, params: c.recent ? 'EgQIAxAB' : undefined
+    id: c.id, emoji: c.emoji || '', label: c.label || c.q, q: c.q || c.label, recent: !!c.recent
   }));
+};
+
+// When a Focus search's videos were uploaded: YouTube's own "Upload date" filter (plus "Videos"),
+// as the search `params` it would put in the address bar (&sp=…). "Any time" sends no filter.
+ANM.FOCUS_UPLOADED = [
+  { id: 'any', label: 'Any time', params: '' },
+  { id: 'today', label: 'Today', params: 'EgQIAhAB' },
+  { id: 'week', label: 'This week', params: 'EgQIAxAB' },
+  { id: 'month', label: 'This month', params: 'EgQIBBAB' },
+  { id: 'year', label: 'This year', params: 'EgQIBRAB' }
+];
+ANM.focusUploaded = (id) => ANM.FOCUS_UPLOADED.find((u) => u.id === id) || ANM.FOCUS_UPLOADED[0];
+
+// The timeframe a new search starts with: your "Uploaded" setting, except that a category set to
+// "This week only" never reaches further back than this week.
+ANM.focusSearchWhen = function (settings, chip) {
+  const when = ANM.focusUploaded(settings.ytFocusUploaded).id;
+  if (!chip || !chip.recent) return when;
+  return when === 'today' ? 'today' : 'week';
 };
 
 // YouTube Mixes are endless auto-made playlists (list=RD…). Ordinary videos are often linked as

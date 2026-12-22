@@ -439,6 +439,7 @@ function renderYTFocus() {
   renderCategories();
   fillSelect($('ytFocusPerSet'), [2, 3, 4, 6, 8].map((n) => [n, String(n)]), settings.ytFocusPerSet);
   fillSelect($('ytFocusMaxSets'), [[1, '1 (no "show others")'], [2, '2'], [3, '3'], [5, '5'], [10, '10']], settings.ytFocusMaxSets);
+  fillSelect($('ytFocusUploaded'), ANM.FOCUS_UPLOADED.map((u) => [u.id, u.label]), ANM.focusUploaded(settings.ytFocusUploaded).id);
   fillSelect($('ytRouletteCount'), [1, 2, 3, 4, 5, 6].map((n) => [n, String(n)]), settings.ytRouletteCount);
   fillSelect($('ytRouletteSpins'), [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [10, '10'], [0, 'No limit']], settings.ytRouletteSpins);
   $('ytRouletteSource').value = settings.ytRouletteSource;
@@ -681,6 +682,7 @@ function wireFocus() {
   for (const id of ['ytFocusPerSet', 'ytFocusMaxSets', 'ytRouletteCount', 'ytRouletteSpins']) {
     $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));
   }
+  $('ytFocusUploaded').addEventListener('change', (e) => save({ ytFocusUploaded: e.target.value }));
   $('ytRouletteSource').addEventListener('change', (e) => save({ ytRouletteSource: e.target.value }));
   $('ytBlockWords').addEventListener('change', (e) => save({ ytBlockWords: e.target.value }));
   $('clearRouletteHistory').addEventListener('click', async () => {

@@ -74,6 +74,7 @@ ANM.DEFAULTS = {
   ytFocusCustomChips: '',  // (older) your own chips, comma separated
   ytFocusPerSet: 4,        // search: results shown at a time
   ytFocusMaxSets: 5,       // search: "show others" sets per search before it asks for new words
+  ytFocusUploaded: 'any',  // search: when videos were uploaded: any | today | week | month | year (also picked on the Focus screen)
   ytRouletteCount: 3,      // roulette: picks on screen (1–6)
   ytRouletteSpins: 5,      // roulette: "Hit me" spins per hour (0 = no limit)
   ytRouletteSource: 'feed', // feed (your YouTube home feed) | topics (searches your calm-mode categories)

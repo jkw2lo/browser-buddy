@@ -108,6 +108,8 @@ ANM.YTFocus = {
     if (looks && this.bar) this.applyBarTheme();
     if (this.bar && before.ytFocusBarHide !== next.ytFocusBarHide) { this.bar.classList.remove('open'); this.setTucked(false); this.startTuckTimer(); }
     if (this.root && JSON.stringify(ANM.focusChips(before)) !== JSON.stringify(ANM.focusChips(next))) this.renderChips();
+    // "Uploaded" changed in settings (or another tab): the search on screen follows it.
+    if (before.ytFocusUploaded !== next.ytFocusUploaded) this.applyWhen(ANM.focusUploaded(next.ytFocusUploaded).id);
     if (before.ytFocusMode !== next.ytFocusMode) this.peek = false;
     this.route({ settingsChanged: true, before });
   },
@@ -483,6 +485,7 @@ ANM.YTFocus = {
               <button type="submit" class="go">Search</button>
             </form>
             <div class="chips" role="group" aria-label="Categories"></div>
+            <div class="when" role="radiogroup" aria-label="Uploaded"></div>
             <p class="status" role="status"></p>
             <div class="grid"></div>
             <div class="more"></div>
@@ -534,6 +537,7 @@ ANM.YTFocus = {
     this.$('.play-all').addEventListener('click', () => this.playSaved(false));
     this.$('.shuffle').addEventListener('click', () => this.playSaved(true));
     this.renderChips();
+    this.renderWhen();
     // Let the Focus screen scroll on its own without scrolling YouTube's page underneath.
     this.host.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     document.documentElement.appendChild(this.host);
@@ -747,6 +751,7 @@ ANM.YTFocus = {
       title: text(r.title),
       length: text(r.lengthText) || (live ? 'LIVE' : ''),
       meta: [views, text(r.publishedTimeText)].filter(Boolean).join(' · '),
+      age: text(r.publishedTimeText),
       thumb: (((r.thumbnail || {}).thumbnails || []).slice(-1)[0] || {}).url || '',
       channel: run.text ? { name: run.text, id: be.browseId || '', handle: base.startsWith('/@') ? decodeURIComponent(base.slice(1)) : '' } : null
     };
@@ -758,24 +763,25 @@ ANM.YTFocus = {
     try {
       const s = JSON.parse(sessionStorage.getItem(this.SEARCH_KEY) || 'null');
       // Kept for coming back from a video; a search from over half an hour ago starts fresh.
-      if (s && s.query && Date.now() - (s.at || 0) < 30 * 60e3) return { ...s, loading: false, error: '' };
+      if (s && s.query && Date.now() - (s.at || 0) < 30 * 60e3) return { ...s, when: s.when || 'any', loading: false, error: '' };
     } catch (e) {}
-    return { query: '', results: [], next: null, set: 0, loading: false, error: '' };
+    return { query: '', when: '', results: [], next: null, set: 0, loading: false, error: '' };
   },
 
   saveSearch() {
-    const { query, chip, results, next, set } = this.search;
-    try { sessionStorage.setItem(this.SEARCH_KEY, JSON.stringify({ query, chip, results, next, set, at: Date.now() })); } catch (e) {}
+    const { query, chip, when, results, next, set } = this.search;
+    try { sessionStorage.setItem(this.SEARCH_KEY, JSON.stringify({ query, chip, when, results, next, set, at: Date.now() })); } catch (e) {}
   },
 
   // Back to the empty search bar: no results, no chip, nothing remembered.
   clearSearch() {
     this.searchRun = {}; // drops any search still loading
-    this.search = { query: '', chip: '', results: [], next: null, set: 0, loading: false, error: '' };
+    this.search = { query: '', chip: '', when: '', results: [], next: null, set: 0, loading: false, error: '' };
     try { sessionStorage.removeItem(this.SEARCH_KEY); } catch (e) {}
     if (!this.root) return;
     this.$('.q').value = '';
     this.renderChips();
+    this.renderWhen();
     this.renderSearch();
     this.$('.q').focus({ preventScroll: true });
   },
@@ -790,13 +796,29 @@ ANM.YTFocus = {
 
   pool() {
     const seen = new Set();
-    return this.search.results.filter((v) => !this.excluded(v) && !this.hiddenMix(v) && !seen.has(v.id) && seen.add(v.id));
+    return this.search.results.filter((v) => !this.excluded(v) && !this.hiddenMix(v) && !this.tooOld(v) && !seen.has(v.id) && seen.add(v.id));
   },
 
-  async runSearch(query, chip) {
+  // YouTube's upload-date filter lets some older videos through (a week-old one under "Today").
+  // Going by the "3 days ago" under each, drop what's plainly older than the timeframe. Text we can't
+  // read (live, another language, no date) stays.
+  tooOld(v) {
+    const when = this.search.when;
+    const m = when && when !== 'any' && /^(?:streamed\s+)?(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago$/i.exec((v.age || '').trim());
+    if (!m) return false;
+    const n = +m[1], unit = m[2].toLowerCase();
+    const days = { second: 0, minute: 0, hour: 0, day: 1, week: 7, month: 30, year: 365 }[unit] * n;
+    const limit = { today: 1, week: 7, month: 31, year: 366 }[when];
+    return days > limit;
+  },
+
+  // `when` (any | today | week | month | year): how far back; left out, it comes from settings and the chip.
+  async runSearch(query, chip, when) {
     const run = this.searchRun = {};
-    this.search = { query, chip: chip ? chip.id : '', results: [], next: null, set: 0, loading: true, error: '' };
+    when = when || ANM.focusSearchWhen(this.settings, chip);
+    this.search = { query, chip: chip ? chip.id : '', when, results: [], next: null, set: 0, loading: true, error: '' };
     this.renderChips();
+    this.renderWhen();
     this.$('.q').value = query;
     // On the results page, keep the address bar in step so a reload shows this search.
     if (this.page === 'results' && location.pathname === '/results') {
@@ -804,7 +826,7 @@ ANM.YTFocus = {
     }
     this.renderSearch();
     try {
-      const page = await this.searchPage(query, null, chip && chip.params);
+      const page = await this.searchPage(query, null, ANM.focusUploaded(when).params);
       if (this.searchRun !== run) return;
       this.search.results = page.videos;
       this.search.next = page.next;
@@ -877,7 +899,7 @@ ANM.YTFocus = {
     if (st.error) {
       grid.innerHTML = '';
       status.textContent = st.error;
-      const again = this.button('Try again', 'soft', () => this.runSearch(st.query));
+      const again = this.button('Try again', 'soft', () => this.rerunSearch(st.when));
       more.appendChild(again);
       return;
     }
@@ -887,7 +909,9 @@ ANM.YTFocus = {
     grid.innerHTML = '';
     shown.forEach((v, i) => grid.appendChild(this.card(v, i, false)));
     if (!shown.length) {
-      status.textContent = st.set ? "That's everything for this search." : `Nothing came up for “${st.query}”. Try other words?`;
+      const when = st.when && st.when !== 'any' ? ANM.focusUploaded(st.when).label.toLowerCase() : '';
+      status.textContent = st.set ? "That's everything for this search."
+        : when ? `Nothing from ${when} for “${st.query}”. Try a longer time or other words?` : `Nothing came up for “${st.query}”. Try other words?`;
     }
 
     if (!shown.length) return;
@@ -923,6 +947,49 @@ ANM.YTFocus = {
     return b;
   },
 
+  /* ---------- "Uploaded": how far back a search goes ---------- */
+
+  // A row of small pills under the chips. It shows the search on screen's timeframe (or, before you
+  // search, your setting). Picking one saves it as your setting too, and reruns the search.
+  renderWhen() {
+    if (!this.root) return;
+    const box = this.$('.when');
+    const setting = ANM.focusUploaded(this.settings.ytFocusUploaded).id;
+    const current = (this.search && this.search.query && this.search.when) || setting;
+    box.innerHTML = '<span class="when-label" aria-hidden="true">Uploaded</span>';
+    for (const u of ANM.FOCUS_UPLOADED) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(u.id === current));
+      b.dataset.when = u.id;
+      b.textContent = u.label;
+      if (u.id === current && current !== setting) b.title = 'This category searches this week only (you can change that in settings)';
+      b.addEventListener('click', () => this.pickWhen(u.id));
+      box.appendChild(b);
+    }
+  },
+
+  pickWhen(id) {
+    if (this.settings.ytFocusUploaded !== id) {
+      // Ours first, so the storage change coming back doesn't run the search a second time.
+      this.settings = { ...this.settings, ytFocusUploaded: id };
+      ANM.saveSettings({ ytFocusUploaded: id });
+    }
+    this.applyWhen(id);
+  },
+
+  applyWhen(id) {
+    if (this.search.query && this.search.when !== id) this.rerunSearch(id);
+    else this.renderWhen();
+  },
+
+  // The search on screen again (same words, same chip), e.g. with another timeframe.
+  rerunSearch(when) {
+    const chip = this.search.chip ? ANM.focusChips(this.settings).find((c) => c.id === this.search.chip) : null;
+    this.runSearch(this.search.query, chip, when);
+  },
+
   /* ---------- category chips (search) ---------- */
 
   renderChips() {
@@ -937,7 +1004,7 @@ ANM.YTFocus = {
       b.className = 'chip';
       b.setAttribute('aria-pressed', String(this.search && this.search.chip === c.id));
       b.innerHTML = `${c.emoji ? `<span aria-hidden="true">${ANM.escapeHTML(c.emoji)}</span> ` : ''}${ANM.escapeHTML(c.label)}`;
-      b.title = `Search “${c.q}”${c.params ? ' (this week)' : ''}`;
+      b.title = `Search “${c.q}”${c.recent ? ' (this week)' : ''}`;
       b.addEventListener('click', () => (this.search.chip === c.id ? this.clearSearch() : this.runSearch(c.q, c)));
       box.appendChild(b);
     }
@@ -1390,6 +1457,19 @@ ANM.YTFocus = {
     .chip[aria-pressed="true"] { background: var(--anm-accent); border-color: var(--anm-accent); color: var(--anm-accent-ink); }
     .chip:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
     .search.has-results .chips { margin-top: 14px; }
+    .when { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; width: max-content; max-width: 100%;
+      margin: 14px auto 0; padding: 3px; background: var(--anm-soft); border-radius: 999px; }
+    .when-label { padding: 0 8px 0 10px; font: 650 12px/1.2 var(--anm-font); color: var(--anm-muted); }
+    .when button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; font: 600 12.5px/1.2 var(--anm-font); color: var(--anm-ink); }
+    .when button:hover { background: var(--anm-surface); }
+    .when button[aria-checked="true"] { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    .when button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
+    .search.has-results .when { margin-top: 12px; }
+    @media (max-width: 560px) {
+      .when { border-radius: 18px; }
+      .when-label { display: none; }
+      .when button { padding: 5px 9px; }
+    }
     .saved { padding-top: 28px; }
     .saved-actions { display: flex; justify-content: center; gap: 10px; margin: -6px 0 26px; }
     .saved-actions[hidden] { display: none; }
