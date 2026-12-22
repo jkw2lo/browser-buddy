@@ -9,7 +9,8 @@
 // Icons: some sites (WhatsApp, Messenger) swap their tab icon for one with the unread number on it,
 // and Chrome's icon cache keeps whichever it saw last. So each app's icon is kept here, taken from
 // its tab only while the title shows no unread count, or else the site's standard /favicon.ico.
-// The unread number is shown by the dock's own badge instead.
+// The unread number is shown by the dock's own badge instead. Messenger's logo is built in
+// (ANM.builtInAppIcon): its tab icon can carry an alert while its title shows no number.
 var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.Apps = {
@@ -22,10 +23,12 @@ ANM.Apps = {
     return !!url && ANM.sitePatternMatches(app.pattern, url);
   },
 
-  // "(3) Messenger", "Inbox (12) - Gmail": the number a site puts in its tab title.
+  // "(3) Messenger", "Inbox (12) - me@example.com - Gmail": the number a site puts in its tab title.
+  // Only in those two places: elsewhere it's part of a name ("Book club (2024)", "Song (2019) - YouTube").
   unread(title) {
-    const m = String(title || '').match(/\((\d{1,4})\+?\)/);
-    return m ? +m[1] : 0;
+    const t = String(title || '');
+    const m = t.match(/^\s*\((\d{1,4})\+?\)/) || t.match(/^[^()]*\(([\d,]{1,7})\+?\) - \S+@\S+/);
+    return m ? +m[1].replace(/,/g, '') : 0;
   },
 
   // What the dock shows, for the tab it's drawn in (`here`).
@@ -38,7 +41,7 @@ ANM.Apps = {
         unread: mine.reduce((n, t) => Math.max(n, this.unread(t.title)), 0),
         here: !!(here && mine.some((t) => t.id === here.id)),
         elsewhere: !!(here && mine.some((t) => t.windowId !== here.windowId)),
-        icon: (this.icons && this.icons[a.id] && this.icons[a.id].src) || ''
+        icon: ANM.builtInAppIcon(a.url) || (this.icons && this.icons[a.id] && this.icons[a.id].src) || ''
       };
     });
   },
@@ -127,7 +130,7 @@ ANM.Apps = {
         const t = await chrome.tabs.get(tab.id);
         if (!t.favIconUrl || t.favIconUrl !== tab.favIconUrl || this.unread(t.title)) return;
         const app = this.list(await this.settings()).find((a) => this.matches(a, t.url));
-        if (!app) return;
+        if (!app || ANM.builtInAppIcon(app.url)) return;
         await this.iconsReady;
         const had = this.icons[app.id];
         if (had && had.from === 'tab' && had.url === t.favIconUrl) return;
@@ -142,6 +145,7 @@ ANM.Apps = {
     await this.iconsReady;
     const apps = this.list(await this.settings());
     for (const a of apps) {
+      if (ANM.builtInAppIcon(a.url)) continue;
       const had = this.icons[a.id];
       if (had && (!had.appUrl || had.appUrl === a.url)) continue; // (fetched again if you change the app's address)
       try {
