@@ -211,9 +211,10 @@ ANM.AppLogos = {
     const w = x1 - x0 + 1, h = y1 - y0 + 1, e = 0.08;
     const at = (fx, fy) => solid(Math.round(x0 + (w - 1) * fx), Math.round(y0 + (h - 1) * fy));
     const tile = at(e, e) && at(1 - e, e) && at(e, 1 - e) && at(1 - e, 1 - e) && Math.max(w, h) / Math.min(w, h) < 1.15;
-    // round = a filled circle (whatever's inside it)
+    // round = a filled circle, whatever's inside it. (Measured right at its edge: ChatGPT's knot is
+    // nearly round, but wavy there.)
     let rim = 0;
-    for (let a = 0; a < 48; a++) if (at(0.5 + 0.46 * Math.cos(a * Math.PI / 24), 0.5 + 0.46 * Math.sin(a * Math.PI / 24))) rim++;
+    for (let a = 0; a < 48; a++) if (at(0.5 + 0.485 * Math.cos(a * Math.PI / 24), 0.5 + 0.485 * Math.sin(a * Math.PI / 24))) rim++;
     const round = !tile && rim >= 40 && !at(0.06, 0.06) && !at(0.94, 0.06) && !at(0.94, 0.94) && Math.max(w, h) / Math.min(w, h) < 1.08;
     return { canvas, x: x0, y: y0, w, h, tile, round };
   },
