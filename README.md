@@ -78,9 +78,9 @@ No analytics, no accounts, no servers of its own.
 
 ### YouTube Focus
 
-Settings → **Your time & YouTube** → **YouTube Focus** (on by default; also a switch in the toolbar popup). For when you open YouTube to find something to put on and end up scrolling. With it on, youtube.com's home page and search results page are covered by one calm screen.
+Settings → **YouTube** → **YouTube Focus** (on by default; also in the toolbar menu, under YouTube). For when you open YouTube to find something to put on and end up scrolling. With it on, youtube.com's home page and search results page are covered by one calm screen.
 
-- **Just a search bar**: no recommendations, no search suggestions. Category chips under the bar run a search in one click; in settings they're a list you can reorder, each with a name, the words it searches for and an optional "this week only". An **Uploaded** row under the chips (Any time, Today, This week, This month, This year) reruns the search on screen straight away and is the same setting as Settings → Search → Uploaded. Results come 4 at a time (2–8), with **← Previous / Next →** between sets, up to 5 sets per search (adjustable). The search box clears with × or Esc.
+- **Just a search bar**: no recommendations, no search suggestions. Category chips under the bar run a search in one click; in settings they're a list you can reorder, each with a name, the words it searches for and an optional "this week only". An **Uploaded** row under the chips (Any time, Today, This week, This month, This year) reruns the search on screen straight away and is the same setting as Settings → YouTube → Search → Uploaded. Results come 4 at a time (2–8), with **← Previous / Next →** between sets, up to 5 sets per search (adjustable). The search box clears with × or Esc.
 - **Video roulette**: 1–6 random picks from your YouTube home feed and a big **Hit me** button, with a set number of spins per hour. Picks stay put when you reload, so only Hit me changes them. It never shows you the same video twice: when your feed has nothing new it tops up from your topics, and if there's still nothing new you get fewer picks (that spin isn't counted). **Start fresh** in settings forgets what it has shown. Signed out (or with watch history off), picks come from your topics instead.
 - **Never show**: pick categories (Sports, Gaming, News…) or words to keep out of roulette and off YouTube's home page and "Up next". Searches you type yourself are left alone.
 - **⭐ Saved**: star any video; **Play all** and **Shuffle** play them as a temporary YouTube playlist.
@@ -106,15 +106,15 @@ Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles
 
 ### One tab per site
 
-Settings → **One tab per site** (starts with Messenger, WhatsApp Web and the big social sites). Typing in or following a link to a site you already have open takes you to that tab and closes the extra one (or sends it back to the page you came from). An entry can be a whole site (`reddit.com`) or a site and path (`yourname.github.io/my-app`), so each of your projects can be its own tab. Sign-in pages, pop-up windows and tabs Chrome restores at startup are left alone.
+Settings → **Pinned apps** → **One tab per site** (starts with Messenger, WhatsApp Web and the big social sites). Typing in or following a link to a site you already have open takes you to that tab and closes the extra one (or sends it back to the page you came from). An entry can be a whole site (`reddit.com`) or a site and path (`yourname.github.io/my-app`), so each of your projects can be its own tab. Sign-in pages, pop-up windows and tabs Chrome restores at startup are left alone.
 
 ### Time reminders
 
-Settings → **Time reminders**. Each reminder is a time window (e.g. Bedtime, 11 PM – 6 AM, check in every 30 min). While you're inside it, every tab shows a full-screen clock when it starts and again after each dismiss. Snoozes get shorter each time; dismissing takes the small challenge you pick (hold, type a phrase, wait, or a quick sum).
+Settings → **Time**. Each reminder is a time window (e.g. Bedtime, 11 PM – 6 AM, check in every 30 min). While you're inside it, every tab shows a full-screen clock when it starts and again after each dismiss. Snoozes get shorter each time; dismissing takes the small challenge you pick (hold, type a phrase, wait, or a quick sum).
 
 ### Your time
 
-Settings → **Your time & YouTube**. Counts active time on the tab in front of you (a playing video counts even with hands off), with YouTube split into Shorts, watching, browsing and background. Five weeks kept, locally. Daily limits (Shorts, all of YouTube, any site) show the full-screen clock on that site.
+Settings → **Time**. Counts active time on the tab in front of you (a playing video counts even with hands off), with YouTube split into Shorts, watching, browsing and background. Five weeks kept, locally. Daily limits (Shorts, all of YouTube, any site) show the full-screen clock on that site.
 
 ## What's where
 
@@ -144,8 +144,9 @@ Settings → **Your time & YouTube**. Counts active time on the tab in front of 
 | `shared/reminder-screen.js` | The full-screen reminder clock and its looks |
 | `shared/youtube-cats.js` | YouTube categories, Focus search categories, excluded-channel matching |
 | `shared/ui.js` | The ad spot and the pop-up dock |
-| `popup/` | Toolbar popup |
-| `options/` | Settings page with a live preview |
+| `shared/choices.js` | The choices both the toolbar menu and the settings page offer, so they always match |
+| `popup/` | Toolbar menu: on/off, pause this site, pinned apps, and the everyday settings in five tabs (Ads, YouTube, Apps, Time, Look) |
+| `options/` | Settings page: one topic at a time from a sidebar, with a live preview for looks and ads. `options.html#youtube` opens at a topic |
 | `focus/` | "Your time" dashboard |
 | `reminder/` | Fallback reminder tab for pages extensions can't draw on |
 | `dev/` | Test pages that run the scripts without installing (`yt-focus-test.html` for YouTube Focus) |

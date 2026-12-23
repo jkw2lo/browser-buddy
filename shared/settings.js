@@ -147,6 +147,12 @@ ANM.isPaused = function (settings, host) {
   return settings.allowlist.some((h) => host === h || host.endsWith('.' + h));
 };
 
+// The pause list with `host` paused or not (unpausing also removes a parent domain that covers it).
+ANM.pauseList = function (settings, host, paused) {
+  const list = settings.allowlist.filter((h) => h !== host && !host.endsWith('.' + h));
+  return paused ? [...list, host].sort() : list;
+};
+
 ANM.normalizeHost = function (input) {
   let s = String(input || '').trim().toLowerCase();
   if (!s) return '';
@@ -253,6 +259,21 @@ ANM.keepOnPage = function (host) {
     wait = Math.min(5000, wait * 2);
   });
   watch();
+};
+
+// Opens the settings page, at one of its pages if given ("youtube", "apps"…), reusing the tab it's already open in.
+ANM.openSettings = async function (page) {
+  const url = chrome.runtime.getURL('options/options.html');
+  const target = page ? url + '#' + page : url;
+  try {
+    const open = (await chrome.runtime.getContexts({ contextTypes: ['TAB'] })).find((c) => (c.documentUrl || '').split('#')[0] === url);
+    if (open) {
+      await chrome.tabs.update(open.tabId, page ? { active: true, url: target } : { active: true });
+      await chrome.windows.update(open.windowId, { focused: true });
+      return;
+    }
+  } catch (e) {}
+  await chrome.tabs.create({ url: target });
 };
 
 ANM.assetURL = function (path) {

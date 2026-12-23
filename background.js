@@ -205,7 +205,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg.type === 'openTab' && /^https?:/.test(msg.url)) {
     chrome.tabs.create({ url: msg.url, index: sender.tab ? sender.tab.index + 1 : undefined });
   }
-  if (msg.type === 'openOptions') chrome.runtime.openOptionsPage();
+  if (msg.type === 'openOptions') ANM.openSettings(msg.page);
   if (msg.type === 'oneTabOpen' && /^https?:/.test(msg.url)) ANM.OneTab.openAnyway(msg.url, sender.tab);
   // Pinned apps: the dock / popup asks what's open, and jumps.
   if (msg.type === 'appsState') {

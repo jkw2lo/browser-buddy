@@ -9,233 +9,103 @@
 </head>
 <body>
   <div class="wrap">
-    <header class="hero">
-      <span class="hero-art" id="heroArt"></span>
-      <div>
-        <h1>Make Browser Buddy yours</h1>
-        <p>Pick a look and decide how ads, pop-ups and sponsored results get handled. Changes save as you click.</p>
+    <aside class="side">
+      <div class="who">
+        <span class="hero-art" id="heroArt"></span>
+        <div><b>Browser Buddy</b><small id="enabledLabel">On</small></div>
+        <label class="switch" title="Turn Browser Buddy on or off everywhere">
+          <input type="checkbox" id="enabled" aria-label="Browser Buddy on or off everywhere">
+          <span class="track"><span class="thumb"></span></span>
+        </label>
       </div>
-      <label class="switch big" title="Turn Browser Buddy on or off everywhere">
-        <input type="checkbox" id="enabled">
-        <span class="track"><span class="thumb"></span></span>
-        <span class="switch-label" id="enabledLabel">On</span>
-      </label>
-    </header>
+      <nav class="nav" id="nav" aria-label="Settings">
+        <a href="#look" id="nav-look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 1.9-.9 1.5-1.9-.6-1.5.3-2.6 1.8-2.6h2a3.2 3.2 0 0 0 3.2-3.3C20.3 7.3 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r=".9"/><circle cx="11.5" cy="7.8" r=".9"/><circle cx="15.8" cy="9.5" r=".9"/></svg><span>Look</span></a>
+        <a href="#ads" id="nav-ads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6z"/><path d="M9 12l2.2 2.2L15 10"/></svg><span>Ads &amp; pop-ups</span></a>
+        <a href="#youtube" id="nav-youtube"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3.5"/><path d="M10.5 9.5v5l4-2.5z"/></svg><span>YouTube</span></a>
+        <a href="#apps" id="nav-apps"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/></svg><span>Pinned apps</span></a>
+        <a href="#time" id="nav-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Time</span></a>
+        <a href="#paused" id="nav-paused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Paused sites</span><b class="count" id="pausedCount" hidden></b></a>
+      </nav>
+      <p class="side-note">The everyday settings are also in the toolbar menu.</p>
+    </aside>
 
-    <div class="layout">
-      <main class="settings">
-        <section data-fold="theme">
-          <h2><span class="num">1</span>Theme</h2>
-          <p class="hint">Sets the colors and the little mascot you see in hidden-ad spots, the pop-up dock and on Google.</p>
+    <main class="settings">
+      <section class="sheet" id="page-look" hidden>
+        <h1>Look</h1>
+        <div class="box">
+          <h2>Theme</h2>
+          <p class="hint">The colors and the little mascot you see around the web.</p>
           <div class="cards themes" id="themeCards"></div>
-        </section>
+        </div>
+        <div class="box">
+          <h2>Pinned apps</h2>
+          <p class="hint">The circles at the edge of every page can have a look of their own.</p>
+          <div class="focus-looks" id="appsLooks" role="radiogroup" aria-label="Pinned apps look"></div>
+        </div>
+        <div class="box">
+          <h2>YouTube Focus</h2>
+          <p class="hint">A look of its own for the Focus screen and the clean player.</p>
+          <div class="focus-looks" id="ytFocusLooks" role="radiogroup" aria-label="YouTube Focus look"></div>
+        </div>
+      </section>
 
-        <section data-fold="ads">
-          <h2><span class="num">2</span>Hidden ads</h2>
-          <p class="hint">What's left behind where an ad used to be.</p>
-          <div class="cards two" id="adStyleCards"></div>
+      <section class="sheet" id="page-ads" hidden>
+        <h1>Ads &amp; pop-ups</h1>
+        <div class="box">
+          <h2>Where an ad was</h2>
+          <div class="cards four" id="adStyleCards"></div>
           <div class="season-row" id="seasonRow" hidden>
             <span>Season</span>
             <div class="segmented seasons" id="season" role="radiogroup" aria-label="Season"></div>
           </div>
           <label class="row-toggle">
-            <span>
-              <b>Block ad networks before they load</b>
-              <small>Stops requests to 62 known ad and video-ad networks. Pages load faster and fewer ads ever appear.</small>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="networkBlocking">
-              <span class="track"><span class="thumb"></span></span>
-            </span>
-          </label>
-          <label class="row-toggle">
-            <span>
-              <b>Fast-forward YouTube ads</b>
-              <small>Mutes in-video ads, zips them to the end behind a themed cover, and taps Skip for you. Also hides ad tiles in the feed.</small>
-            </span>
-            <span class="switch">
-              <input type="checkbox" id="videoAds">
-              <span class="track"><span class="thumb"></span></span>
-            </span>
-          </label>
-        </section>
-
-        <section data-fold="popups">
-          <h2><span class="num">3</span>Pop-ups</h2>
-          <p class="hint">Newsletter sign-ups, cookie walls, "turn off your ad blocker" nags, app banners, surprise new windows and videos that pin themselves to the corner.</p>
+              <span><b>Block ad networks before they load</b><small>Stops requests to 62 known ad networks, so pages load faster.</small></span>
+              <span class="switch"><input type="checkbox" id="networkBlocking"><span class="track"><span class="thumb"></span></span></span>
+            </label>
+        </div>
+        <div class="box">
+          <h2>Pop-ups</h2>
+          <p class="hint">Newsletter sign-ups, cookie and log-in walls, app banners, surprise windows and videos that follow you.</p>
           <div class="cards three" id="popupCards"></div>
           <div class="segmented-row" id="dockSideRow">
             <span>Dock sits on the</span>
             <div class="segmented" id="dockSide" role="radiogroup" aria-label="Dock side"></div>
-            <span>side of the screen</span>
           </div>
-        </section>
+        </div>
+        <div class="box">
+          <h2>Google's sponsored results</h2>
+          <div class="cards four" id="googleCards"></div>
+        </div>
+      </section>
 
-        <section data-fold="google">
-          <h2><span class="num">4</span>Google sponsored results</h2>
-          <p class="hint">Google puts ads above the real results. Choose where they go instead.</p>
-          <div class="cards two" id="googleCards"></div>
-        </section>
-
-        <section data-fold="paused">
-          <h2><span class="num">5</span>Paused sites</h2>
-          <p class="hint">Browser Buddy takes a break on these sites. Good for places you want to support, or a site that acts strangely.</p>
-          <form class="add-site" id="addSite">
-            <input id="siteInput" type="text" placeholder="e.g. mycookingblog.com" autocomplete="off" aria-label="Site to pause">
-            <button type="submit">Pause site</button>
-          </form>
-          <ul class="chips" id="allowlist"></ul>
-        </section>
-        <section id="remindersSection" data-fold="reminders">
-          <h2><span class="num">6</span>Time reminders</h2>
-          <p class="hint">Lose track of time? Set a time window (like 11 PM to 6 AM). While you're browsing inside it, every tab shows a full-screen clock when it starts and checks in again after each dismiss, even if your laptop was asleep.</p>
-          <ul class="reminders" id="reminderList"></ul>
-          <button class="add-reminder" id="addReminder" type="button">+ Add a reminder</button>
-          <label class="weather-toggle">
-            <input type="checkbox" id="reminderHeadsUp">
-            <span>Give me a small heads-up 10 minutes before a window starts</span>
-          </label>
-
-          <h3 class="sub">Make it harder to brush off</h3>
-          <div class="cards two" id="challengeCards"></div>
-          <div class="phrase-row" id="phraseRow" hidden>
-            <label for="reminderPhrase">Phrase to type</label>
-            <input id="reminderPhrase" type="text" autocomplete="off">
-          </div>
-          <div class="snooze-row">
-            <label>First snooze
-              <select id="snoozeMin"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select>
+      <section class="sheet" id="page-youtube" hidden>
+        <h1>YouTube</h1>
+        <div class="box notice" id="ytPausedNote" hidden>
+          <span>YouTube is one of your paused sites, so nothing here runs, ads included.</span>
+          <button type="button" class="btn" id="ytUnpause">Unpause YouTube</button>
+        </div>
+        <div class="box">
+          <h2>Tidy up YouTube</h2>
+          <label class="row-toggle">
+              <span><b>Skip video ads</b><small>Mutes and zips through ads in videos, and hides ad tiles in the feed.</small></span>
+              <span class="switch"><input type="checkbox" id="videoAds"><span class="track"><span class="thumb"></span></span></span>
             </label>
-            <label>Snoozes allowed
-              <select id="maxSnoozes"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select>
+          <label class="row-toggle">
+              <span><b>Hide Shorts</b><small>In feeds, in search, and the Shorts tab.</small></span>
+              <span class="switch"><input type="checkbox" id="ytHideShorts"><span class="track"><span class="thumb"></span></span></span>
             </label>
-            <span class="snooze-note">Each snooze is half as long as the last. Snoozing takes a short hold.</span>
-          </div>
-
-          <h3 class="sub">How the reminder looks</h3>
-          <div class="look-grid" id="lookCards" role="radiogroup" aria-label="Reminder look"></div>
-          <div class="look-options">
-            <div class="segmented" id="lookClock" role="radiogroup" aria-label="Clock format"></div>
-            <div class="segmented" id="lookFont" role="radiogroup" aria-label="Clock font"></div>
-            <label class="mini-toggle"><input type="checkbox" id="lookSeconds"> Seconds</label>
-            <label class="mini-toggle"><input type="checkbox" id="lookDate"> Date</label>
-          </div>
-          <div class="look-preview" id="lookPreview"></div>
-          <button class="add-reminder try" id="tryReminder" type="button">Try it full screen</button>
-        </section>
-        <section data-fold="focus">
-          <h2><span class="num">7</span>Your time &amp; YouTube</h2>
-          <p class="hint">See where your browsing time goes, set gentle daily limits, and calm YouTube down. Everything stays on this computer.</p>
           <label class="row-toggle">
-            <span>
-              <b>Track my browsing time</b>
-              <small>Active time per site, plus YouTube split into Shorts, watching, browsing for videos and background play.</small>
-            </span>
-            <span class="switch"><input type="checkbox" id="trackingOn"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <a class="add-reminder try dash-link" id="openDashboard" href="../focus/focus.html" target="_blank">📊 Open your time dashboard</a>
-
-          <h3 class="sub">Daily limits</h3>
-          <p class="hint">When you go over, that site gets the full-screen clock (with your dismiss challenge), then again every 10 minutes you stay.</p>
-          <div class="limit-grid">
-            <label>Shorts <select id="shortsLimit"></select></label>
-            <label>All of YouTube <select id="youtubeLimit"></select></label>
-          </div>
-          <ul class="chips site-limits" id="siteLimits"></ul>
-          <form class="add-site" id="addLimit">
-            <input id="limitHost" type="text" placeholder="Another site, e.g. reddit.com" autocomplete="off" aria-label="Site to limit">
-            <select id="limitMinutes" aria-label="Minutes per day"></select>
-            <button type="submit">Add limit</button>
-          </form>
-
-          <h3 class="sub" id="focus-settings">YouTube Focus</h3>
-          <p class="hint">For when you go to YouTube to find something to put on and end up scrolling. With Focus on, youtube.com's home page becomes one calm screen. Videos themselves play as normal.</p>
+              <span><b>Open Shorts as regular videos</b><small>A Shorts link opens as a normal video, with no endless swipe.</small></span>
+              <span class="switch"><input type="checkbox" id="ytShortsAsVideos"><span class="track"><span class="thumb"></span></span></span>
+            </label>
           <label class="row-toggle">
-            <span><b>Turn on YouTube Focus</b><small>Covers the home page and search results. "Regular YouTube" on the Focus screen gets you the normal page for a moment.</small></span>
-            <span class="switch"><input type="checkbox" id="ytFocusOn"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <div class="yt-filter focus-box" id="ytFocusBox">
-            <b class="fg-title">Opens on</b>
-            <div class="focus-modes" id="ytFocusModes" role="radiogroup" aria-label="What YouTube Focus opens on"></div>
-            <span class="snooze-note">You can switch between Search, Roulette and Saved at the top of the Focus screen any time.</span>
-
-            <b class="fg-title">Look</b>
-            <span class="snooze-note">YouTube Focus (and the clean player) can look different from the rest of Browser Buddy: plainer, or for showing it to people.</span>
-            <div class="focus-looks" id="ytFocusLooks" role="radiogroup" aria-label="YouTube Focus look"></div>
-
-            <b class="fg-title">Search</b>
-            <div class="snooze-row" id="ytSearchOpts">
-              <label>Results at a time <select id="ytFocusPerSet"></select></label>
-              <label>Sets per search <select id="ytFocusMaxSets"></select></label>
-              <label>Uploaded <select id="ytFocusUploaded"></select></label>
-            </div>
-            <span class="snooze-note">"Uploaded" is also on the Focus screen, under the search bar: change it there and it changes here. A category set to "This week" never goes further back than this week.</span>
-            <span class="snooze-note">Categories under the search bar, in this order. Each has a name and the words it searches for; use ↑ ↓ to reorder.</span>
-            <ol class="cat-list" id="ytCatList"></ol>
-            <form class="cat-add" id="ytCatAdd">
-              <input id="catEmoji" type="text" maxlength="4" placeholder="⭐" aria-label="Emoji (optional)" autocomplete="off">
-              <input id="catName" type="text" placeholder="Name, e.g. Skating" aria-label="Category name" autocomplete="off">
-              <input id="catQuery" type="text" placeholder="Searches for, e.g. figure skating highlights" aria-label="Search text" autocomplete="off">
-              <label class="mini-toggle"><input type="checkbox" id="catRecent"> This week only</label>
-              <button type="submit">Add</button>
-            </form>
-            <div class="cat-suggest" id="ytCatSuggest"></div>
-
-            <b class="fg-title">Roulette</b>
-            <div class="snooze-row" id="ytRouletteOpts">
-              <label>Picks on screen <select id="ytRouletteCount"></select></label>
-              <label>Spins per hour <select id="ytRouletteSpins"></select></label>
-              <label>Pick from <select id="ytRouletteSource">
-                <option value="feed">My YouTube home feed</option>
-                <option value="topics">My calm-mode topics</option>
-              </select></label>
-              <span class="snooze-note">Your picks stay put when you reload or come back, so only "Hit me" changes them. Roulette never shows you the same video twice: when your home feed has nothing new, it tops up from your topics, and if there's still nothing new you get fewer picks (that spin isn't counted). If YouTube has no home feed for you (signed out, or watch history off), picks come from your topics.</span>
-            </div>
-            <span class="snooze-note">Never show videos about (kept out of roulette, YouTube's home page and "Up next"; searches you type yourself are left alone):</span>
-            <div class="pick-chips multi" id="ytBlockCategories" role="group" aria-label="Categories to never show"></div>
-            <label class="kw">…or with these words <input id="ytBlockWords" type="text" placeholder="e.g. reaction, prank, mukbang" autocomplete="off"></label>
-            <div class="snooze-row">
-              <span class="snooze-note" id="rouletteHistory">Roulette remembers every video it has shown you.</span>
-              <button type="button" class="link-btn" id="clearRouletteHistory">Start fresh</button>
-            </div>
-            <b class="fg-title">Tabs</b>
-            <label class="mini-toggle"><input type="checkbox" id="ytOneTab"> Keep YouTube to one tab: opening it again switches to the tab you have (a link to a video opens there)</label>
-
-            <b class="fg-title">Video pages</b>
-            <div class="snooze-row">
-              <label>Tuck the top bar away after <select id="ytFocusBarHide"></select></label>
-              <span class="snooze-note">Like a laptop dock: it slides up out of sight and comes back when you move to the top of the window.</span>
-            </div>
-            <label class="mini-toggle"><input type="checkbox" id="ytFocusEndReturn"> When a video ends, go back to Focus search after a 10-second countdown (playlists finish first)</label>
-            <label class="mini-toggle"><input type="checkbox" id="ytFocusCleanPlayer"> Play videos in a clean player: just the video, no comments, description or "Up next"</label>
-            <label class="mini-toggle" id="ytHideRecsRow"><input type="checkbox" id="ytFocusHideWatchRecs"> Hide "Up next" and end-of-video suggestions on video pages</label>
-          </div>
-
-          <h3 class="sub">Channels you don't want suggested</h3>
-          <p class="hint">Their videos are left out of Focus and hidden from YouTube's home page, "Up next" and search results. Tap ⊘ on a video in Focus to add its channel, or type one here.</p>
-          <ul class="chips" id="ytExcluded"></ul>
-          <form class="add-site" id="addExcluded">
-            <input id="excludeInput" type="text" placeholder="Channel name or @handle, e.g. Marques Brownlee" autocomplete="off" aria-label="Channel to exclude">
-            <button type="submit">Exclude</button>
-          </form>
-
-          <h3 class="sub">YouTube calm mode</h3>
+              <span><b>Hide Mixes</b><small>YouTube's endless auto-made playlists.</small></span>
+              <span class="switch"><input type="checkbox" id="ytHideMixes"><span class="track"><span class="thumb"></span></span></span>
+            </label>
           <label class="row-toggle">
-            <span><b>Hide Shorts</b><small>Removes Shorts shelves, the Shorts tab and Shorts mixed into feeds and search.</small></span>
-            <span class="switch"><input type="checkbox" id="ytHideShorts"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <label class="row-toggle">
-            <span><b>Open Shorts as regular videos</b><small>If you do follow a Shorts link, it opens as a normal video with no endless swipe.</small></span>
-            <span class="switch"><input type="checkbox" id="ytShortsAsVideos"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <label class="row-toggle">
-            <span><b>Hide Mixes</b><small>YouTube's endless auto-made playlists. Hidden from recommendations and search, and never picked by YouTube Focus. Videos opened from Focus play on their own instead of rolling into a mix.</small></span>
-            <span class="switch"><input type="checkbox" id="ytHideMixes"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <label class="row-toggle">
-            <span><b>Filter recommendations by category</b><small>The home page only recommends videos that look like the categories you pick. Search still shows everything.</small></span>
-            <span class="switch"><input type="checkbox" id="ytFilterOn"><span class="track"><span class="thumb"></span></span></span>
-          </label>
+              <span><b>Only recommend my categories</b><small>The home page sticks to what you pick here. Search still shows everything.</small></span>
+              <span class="switch"><input type="checkbox" id="ytFilterOn"><span class="track"><span class="thumb"></span></span></span>
+            </label>
           <div class="yt-filter" id="ytFilterBox">
             <div class="pick-chips multi" id="ytCategories" role="group" aria-label="Categories to show"></div>
             <label class="kw">Your own keywords <input id="ytCustomWords" type="text" placeholder="e.g. leather, figure skating, hanzi" autocomplete="off"></label>
@@ -248,70 +118,220 @@
               <span class="snooze-note">"Something different" lets a few videos outside your categories through, tagged ✨, so it doesn't turn into a bubble.</span>
             </div>
           </div>
-        </section>
-        <section data-fold="onetab">
-          <h2><span class="num">8</span>One tab per site</h2>
-          <p class="hint">Typing in a site you already have open (Messenger, WhatsApp, a social site, one of your projects) takes you to the tab you have instead of opening another. Want a second one after all? The note that pops up there has <b>Open a new tab anyway</b>, and so does the Browser Buddy button in the toolbar.</p>
+        </div>
+        <div class="box">
+          <h2>YouTube Focus</h2>
           <label class="row-toggle">
-            <span><b>Keep these sites to one tab</b><small>Sign-in pages and pop-up windows are left alone. YouTube's own one-tab switch is under YouTube Focus.</small></span>
-            <span class="switch"><input type="checkbox" id="oneTabOn"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <ul class="chips" id="oneTabSites"></ul>
-          <form class="add-site" id="addOneTab">
-            <input id="oneTabInput" type="text" placeholder="e.g. web.whatsapp.com, or a project: yourname.github.io/my-app" autocomplete="off" aria-label="Sites to keep to one tab">
-            <button type="submit">Add</button>
+              <span><b>Turn on YouTube Focus</b><small>The home page and search become one calm screen. &quot;Regular YouTube&quot; on it gets you the normal page for a moment.</small></span>
+              <span class="switch"><input type="checkbox" id="ytFocusOn"><span class="track"><span class="thumb"></span></span></span>
+            </label>
+          <div class="focus-box" id="ytFocusBox">
+            <b class="fg-title">Opens on</b>
+            <div class="focus-modes" id="ytFocusModes" role="radiogroup" aria-label="What YouTube Focus opens on"></div>
+
+            <details class="fold">
+              <summary>Search <small id="sumSearch"></small></summary>
+              <div class="snooze-row" id="ytSearchOpts">
+                <label>Results at a time <select id="ytFocusPerSet"></select></label>
+                <label>Sets per search <select id="ytFocusMaxSets"></select></label>
+                <label>Uploaded <select id="ytFocusUploaded"></select></label>
+              </div>
+              <b class="fg-title">Categories under the search bar</b>
+              <span class="snooze-note">Each has a name and the words it searches for. "This week" only ever shows videos from this week.</span>
+              <ol class="cat-list" id="ytCatList"></ol>
+            <form class="cat-add" id="ytCatAdd">
+              <input id="catEmoji" type="text" maxlength="4" placeholder="⭐" aria-label="Emoji (optional)" autocomplete="off">
+              <input id="catName" type="text" placeholder="Name, e.g. Skating" aria-label="Category name" autocomplete="off">
+              <input id="catQuery" type="text" placeholder="Searches for, e.g. figure skating highlights" aria-label="Search text" autocomplete="off">
+              <label class="mini-toggle"><input type="checkbox" id="catRecent"> This week only</label>
+              <button type="submit">Add</button>
+            </form>
+            <div class="cat-suggest" id="ytCatSuggest"></div>
+            </details>
+
+            <details class="fold">
+              <summary>Roulette <small id="sumRoulette"></small></summary>
+              <div class="snooze-row" id="ytRouletteOpts">
+                <label>Picks on screen <select id="ytRouletteCount"></select></label>
+                <label>Spins per hour <select id="ytRouletteSpins"></select></label>
+                <label>Pick from <select id="ytRouletteSource">
+                  <option value="feed">My YouTube home feed</option>
+                  <option value="topics">My recommended categories</option>
+                </select></label>
+              </div>
+              <span class="snooze-note">Picks stay put until you press "Hit me". When your home feed has nothing new (or you're signed out), they come from your categories.</span>
+              <b class="fg-title">Never show videos about</b>
+              <span class="snooze-note">Also kept out of YouTube's home page and "Up next". Your own searches are left alone.</span>
+              <div class="pick-chips multi" id="ytBlockCategories" role="group" aria-label="Categories to never show"></div>
+            <label class="kw">…or with these words <input id="ytBlockWords" type="text" placeholder="e.g. reaction, prank, mukbang" autocomplete="off"></label>
+            <div class="snooze-row">
+              <span class="snooze-note" id="rouletteHistory">Roulette remembers every video it has shown you.</span>
+              <button type="button" class="link-btn" id="clearRouletteHistory">Start fresh</button>
+            </div>
+            </details>
+
+            <details class="fold">
+              <summary>Watching a video <small id="sumWatch"></small></summary>
+              <label class="mini-toggle"><input type="checkbox" id="ytFocusCleanPlayer"> Just the video: no comments, description or "Up next"</label>
+              <label class="mini-toggle" id="ytHideRecsRow"><input type="checkbox" id="ytFocusHideWatchRecs"> Hide "Up next" and end-of-video suggestions</label>
+              <label class="mini-toggle"><input type="checkbox" id="ytFocusEndReturn"> Go back to Focus 10 seconds after a video ends (playlists finish first)</label>
+              <label class="mini-toggle"><input type="checkbox" id="ytOneTab"> Keep YouTube to one tab</label>
+              <div class="snooze-row"><label>Tuck the top bar away after <select id="ytFocusBarHide"></select></label></div>
+            </details>
+          </div>
+        </div>
+        <div class="box">
+          <h2>Channels you don't want suggested</h2>
+          <p class="hint">Left out of Focus, the home page, "Up next" and search. ⊘ on a video in Focus adds its channel too.</p>
+          <ul class="chips" id="ytExcluded"></ul>
+          <form class="add-site" id="addExcluded">
+            <input id="excludeInput" type="text" placeholder="Channel name or @handle" autocomplete="off" aria-label="Channel to exclude">
+            <button type="submit">Exclude</button>
           </form>
-          <p class="snooze-note one-tab-note">Pinned apps (next section) are always kept to one tab too. Add a path to make each project its own tab (<code>yourname.github.io/recipe-book</code>); without one, the whole site is one tab. You can paste several at once, separated by commas.</p>
-        </section>
-        <section data-fold="apps">
-          <h2><span class="num">9</span>Pinned apps</h2>
-          <p class="hint">The sites you keep open (YouTube, Messenger, WhatsApp, your projects) as little circles on the edge of every page. Click one to jump to its tab, in whatever window it's in, or open it if it isn't. Each is kept to one tab.</p>
+        </div>
+      </section>
+
+      <section class="sheet" id="page-apps" hidden>
+        <h1>Pinned apps</h1>
+        <div class="box">
+          <h2>Your apps</h2>
+          <p class="hint">Little circles at the edge of every page. Click one to jump to its tab, wherever it is, or to open it.</p>
           <label class="row-toggle">
-            <span><b>Show my apps on every page</b><small>Also in the Browser Buddy toolbar popup, which works on Chrome's own pages too (new tab, settings), where the circles can't be shown.</small></span>
-            <span class="switch"><input type="checkbox" id="appsOn"><span class="track"><span class="thumb"></span></span></span>
-          </label>
-          <div class="yt-filter focus-box" id="appsBox">
+              <span><b>Show my apps on every page</b><small>Also in the toolbar menu, which works on Chrome's own pages too.</small></span>
+              <span class="switch"><input type="checkbox" id="appsOn"><span class="track"><span class="thumb"></span></span></span>
+            </label>
+          <div class="focus-box" id="appsBox">
             <ol class="app-list" id="appList"></ol>
             <form class="app-add" id="appAdd">
               <input id="appName" type="text" placeholder="Name, e.g. My app" aria-label="App name" autocomplete="off">
               <input id="appUrl" type="text" placeholder="Address, e.g. yourname.github.io/my-app" aria-label="App address" autocomplete="off">
               <button type="submit">Add app</button>
             </form>
-            <span class="snooze-note">Or open the site and use <b>＋ Add this site to my pinned apps</b> in the toolbar popup.</span>
 
-            <b class="fg-title">Look</b>
-            <div class="focus-looks" id="appsLooks" role="radiogroup" aria-label="Pinned apps look"></div>
+            <b class="fg-title">Logos</b>
             <div class="snooze-row">
-              <span>Logos</span><div class="segmented seasons" id="appsLogos" role="radiogroup" aria-label="Logo colours"></div>
+              <div class="segmented seasons" id="appsLogos" role="radiogroup" aria-label="Logo colours"></div>
               <input type="color" id="appsLogoColor" aria-label="Logo colour" hidden>
             </div>
+
+            <b class="fg-title">Unread badge</b>
             <div class="snooze-row">
-              <span>Unread badge</span><div class="segmented" id="appsBadge" role="radiogroup" aria-label="Unread badge colour"></div>
+              <div class="segmented" id="appsBadge" role="radiogroup" aria-label="Unread badge colour"></div>
             </div>
             <span class="snooze-note">In the list above, each app can show a number, just a dot, or nothing when something's unread. This changes the circles here; the app's own sounds, Mac notifications and tab title are set in the app and in Chrome.</span>
+
+            <b class="fg-title">Position</b>
             <div class="snooze-row">
-              <span>Side</span><div class="segmented" id="appsSide" role="radiogroup" aria-label="Which side"></div>
-              <label class="mini-toggle"><input type="checkbox" id="appsTuck"> Slide to the edge until I point at it</label>
+              <div class="segmented" id="appsSide" role="radiogroup" aria-label="Which side"></div>
+              <label class="mini-toggle"><input type="checkbox" id="appsTuck"> Tuck away until I point at it</label>
               <button type="button" class="link-btn" id="appsResetPos" hidden>Put it back in the middle</button>
             </div>
-            <span class="snooze-note">Drag the circles on any page to move them up, down or to the other side. ⌘-click (Ctrl-click) or middle-click a circle to open an extra tab of that app.</span>
+            <span class="snooze-note">You can also drag the circles up, down or across on any page.</span>
 
-            <b class="fg-title">Tabs</b>
-            <label class="mini-toggle"><input type="checkbox" id="appsPin"> Pin app tabs in Chrome's tab strip (in the window they're in)</label>
-            <label class="mini-toggle"><input type="checkbox" id="appsOpenAtStartup"> Open my apps when Chrome starts</label>
-
-            <b class="fg-title">Keyboard</b>
-            <span class="snooze-note">⌥1 – ⌥4 (Alt+1 – Alt+4) jump to your first four apps, from any page.</span>
-            <button type="button" class="add-reminder try" id="appsShortcuts">Change keyboard shortcuts</button>
+            <details class="fold">
+              <summary>Tabs and keyboard <small>⌥1 to ⌥4 jump to your first four apps</small></summary>
+              <label class="mini-toggle"><input type="checkbox" id="appsPin"> Pin app tabs in Chrome's tab strip</label>
+              <label class="mini-toggle"><input type="checkbox" id="appsOpenAtStartup"> Open my apps when Chrome starts</label>
+              <span class="snooze-note">⌘-click (Ctrl-click) a circle to open an extra tab of that app.</span>
+              <button type="button" class="btn" id="appsShortcuts">Change keyboard shortcuts</button>
+            </details>
           </div>
-        </section>
-      </main>
-
-      <aside class="preview" aria-label="Live preview">
-        <div class="preview-head">
-          <h2>Live preview</h2>
-          <span class="saved" id="saved" role="status">Saved ✓</span>
         </div>
+        <div class="box">
+          <h2>One tab per site</h2>
+          <p class="hint">Opening a site you already have open takes you to that tab. The note that pops up lets you open a new one anyway.</p>
+          <label class="row-toggle">
+              <span><b>Keep these sites to one tab</b><small>Pinned apps always are. Sign-in pages and pop-up windows are left alone.</small></span>
+              <span class="switch"><input type="checkbox" id="oneTabOn"><span class="track"><span class="thumb"></span></span></span>
+            </label>
+          <ul class="chips" id="oneTabSites"></ul>
+          <form class="add-site" id="addOneTab">
+            <input id="oneTabInput" type="text" placeholder="e.g. reddit.com, or one project: yourname.github.io/my-app" autocomplete="off" aria-label="Sites to keep to one tab">
+            <button type="submit">Add</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="sheet" id="page-time" hidden>
+        <h1>Time</h1>
+        <div class="box">
+          <h2>Reminders</h2>
+          <p class="hint">Set a time window, like 11 PM to 6 AM. If you're browsing inside it, a full-screen clock checks in on you.</p>
+          <ul class="reminders" id="reminderList"></ul>
+          <button class="add-reminder" id="addReminder" type="button">+ Add a reminder</button>
+          <label class="weather-toggle">
+            <input type="checkbox" id="reminderHeadsUp">
+            <span>Give me a small heads-up 10 minutes before a window starts</span>
+          </label>
+          <details class="fold">
+            <summary>Dismissing and snoozing <small id="sumDismiss"></small></summary>
+            <div class="cards two" id="challengeCards"></div>
+            <div class="phrase-row" id="phraseRow" hidden>
+            <label for="reminderPhrase">Phrase to type</label>
+            <input id="reminderPhrase" type="text" autocomplete="off">
+          </div>
+          <div class="snooze-row">
+            <label>First snooze
+              <select id="snoozeMin"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select>
+            </label>
+            <label>Snoozes allowed
+              <select id="maxSnoozes"><option value="0">None</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select>
+            </label>
+            <span class="snooze-note">Each snooze is half as long as the last. Snoozing takes a short hold.</span>
+          </div>
+          </details>
+          <details class="fold" id="foldReminderLook">
+            <summary>How it looks <small id="sumReminderLook"></small></summary>
+            <div class="look-grid" id="lookCards" role="radiogroup" aria-label="Reminder look"></div>
+            <div class="look-options">
+            <div class="segmented" id="lookClock" role="radiogroup" aria-label="Clock format"></div>
+            <div class="segmented" id="lookFont" role="radiogroup" aria-label="Clock font"></div>
+            <label class="mini-toggle"><input type="checkbox" id="lookSeconds"> Seconds</label>
+            <label class="mini-toggle"><input type="checkbox" id="lookDate"> Date</label>
+          </div>
+            <div class="look-preview" id="lookPreview"></div>
+          </details>
+          <button class="btn" id="tryReminder" type="button">Try it full screen</button>
+        </div>
+        <div class="box">
+          <h2>Daily limits</h2>
+          <p class="hint">Go over, and that site gets the full-screen clock, then again every 10 minutes you stay.</p>
+          <div class="limit-grid">
+            <label>Shorts <select id="shortsLimit"></select></label>
+            <label>All of YouTube <select id="youtubeLimit"></select></label>
+          </div>
+          <ul class="chips site-limits" id="siteLimits"></ul>
+          <form class="add-site" id="addLimit">
+            <input id="limitHost" type="text" placeholder="Another site, e.g. reddit.com" autocomplete="off" aria-label="Site to limit">
+            <select id="limitMinutes" aria-label="Minutes per day"></select>
+            <button type="submit">Add limit</button>
+          </form>
+        </div>
+        <div class="box">
+          <h2>Where your time goes</h2>
+          <label class="row-toggle">
+              <span><b>Track my browsing time</b><small>Time per site, plus how you use YouTube. It stays on this computer.</small></span>
+              <span class="switch"><input type="checkbox" id="trackingOn"><span class="track"><span class="thumb"></span></span></span>
+            </label>
+          <a class="btn" id="openDashboard" href="../focus/focus.html" target="_blank">Open your time dashboard</a>
+        </div>
+      </section>
+
+      <section class="sheet" id="page-paused" hidden>
+        <h1>Paused sites</h1>
+        <div class="box">
+          <p class="hint">Browser Buddy takes a break on these. Good for places you want to support, or a site that acts strangely.</p>
+          <form class="add-site" id="addSite">
+            <input id="siteInput" type="text" placeholder="e.g. mycookingblog.com" autocomplete="off" aria-label="Site to pause">
+            <button type="submit">Pause site</button>
+          </form>
+          <ul class="chips" id="allowlist"></ul>
+        </div>
+      </section>
+    </main>
+
+    <aside class="preview" id="preview" aria-label="Live preview">
+        <h2>Live preview</h2>
 
         <div class="browser">
           <div class="bar"><i></i><i></i><i></i><span class="url">thedailyhop.com/spring-salads</span></div>
@@ -338,8 +358,8 @@
         </div>
         <p class="caption" id="googleCaption"></p>
       </aside>
-    </div>
   </div>
+  <span class="saved" id="saved" role="status">Saved ✓</span>
 
   <script src="../shared/settings.js"></script>
   <script src="../shared/themes.js"></script>
@@ -348,6 +368,7 @@
   <script src="../shared/ambient.js"></script>
   <script src="../shared/reminder-screen.js"></script>
   <script src="../shared/youtube-cats.js"></script>
+  <script src="../shared/choices.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

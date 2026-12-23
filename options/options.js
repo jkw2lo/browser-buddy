@@ -1,12 +1,6 @@
 const $ = (id) => document.getElementById(id);
 let settings;
 
-const AD_STYLES = [
-  { id: 'placeholder', name: 'Cute note', desc: 'A themed card with your mascot and a little message.' },
-  { id: 'calm', name: 'Soft blank', desc: 'A faint, quiet tile. The layout stays put, no words.' },
-  { id: 'collapse', name: 'Vanish', desc: 'The ad disappears and the page closes the gap.' },
-  { id: 'seasons', name: 'Seasons', desc: 'Ads vanish, and each one adds petals, leaves or snow that drift down once and settle along the bottom. Click to jump in.' }
-];
 const AMBIENT = { seasons: () => ANM.SeasonFall };
 
 const SEASON_IDS = ['auto', 'spring', 'summer', 'fall', 'winter'];
@@ -20,18 +14,6 @@ function seasonSpriteURLs(id) {
   }
   return spriteCache[id];
 }
-const POPUP_MODES = [
-  { id: 'dock', name: 'Tuck into a side dock', desc: 'Pop-ups slide into a tab at the edge. Open it to bring one back.' },
-  { id: 'block', name: 'Block quietly', desc: 'Pop-ups are hidden with no trace. Nothing to manage.' },
-  { id: 'allow', name: 'Let them through', desc: 'Pop-ups behave normally. Ads are still hidden.' }
-];
-const GOOGLE_MODES = [
-  { id: 'collapse', name: 'Fold away at the bottom', desc: 'Moved below the real results and folded shut until you click.' },
-  { id: 'bottom', name: 'Move to the bottom', desc: 'Moved below the real results, still open.' },
-  { id: 'hide', name: 'Hide completely', desc: "You won't see sponsored results at all." },
-  { id: 'off', name: 'Leave as Google has it', desc: 'Sponsored results stay at the top.' }
-];
-
 const theme = () => ANM.getTheme(settings.theme);
 
 /* ---------- saving ---------- */
@@ -55,7 +37,8 @@ function el(tag, attrs = {}, html = '') {
   return n;
 }
 
-// A group of radio-style cards. `mini(option)` returns a node for the illustration (optional).
+// A group of radio-style cards. `mini(option)` returns a node for the illustration (optional): with
+// a picture, only the chosen card's description is shown, under the group.
 function choiceCards(container, label, options, current, onPick, mini) {
   container.setAttribute('role', 'radiogroup');
   container.setAttribute('aria-label', label);
@@ -64,10 +47,13 @@ function choiceCards(container, label, options, current, onPick, mini) {
     const card = el('button', { class: 'card', role: 'radio', 'aria-checked': String(o.id === current), 'data-key': label + ':' + o.id });
     if (mini) card.appendChild(mini(o));
     card.appendChild(el('b', {}, ANM.escapeHTML(o.name)));
-    card.appendChild(el('small', {}, ANM.escapeHTML(o.desc)));
+    if (mini) card.title = o.desc;
+    else card.appendChild(el('small', {}, ANM.escapeHTML(o.desc)));
     card.addEventListener('click', () => onPick(o.id));
     container.appendChild(card);
   }
+  const chosen = mini && options.find((o) => o.id === current);
+  if (chosen) container.appendChild(el('p', { class: 'chosen' }, ANM.escapeHTML(chosen.desc)));
 }
 
 const lines = (n, short = true) =>
@@ -215,6 +201,20 @@ function renderGooglePreview() {
   }[mode];
 }
 
+// The previews only show beside the settings they're about (and need to be on screen to measure themselves).
+function renderPreviews() {
+  const on = PREVIEW_PAGES.includes(page);
+  $('preview').hidden = !on;
+  document.body.classList.toggle('with-preview', on);
+  if (on) {
+    renderSitePreview();
+    renderGooglePreview();
+  } else if (previewAmbient) {
+    previewAmbient.destroy();
+    previewAmbient = previewAmbientStyle = null;
+  }
+}
+
 /* ---------- time reminders ---------- */
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -306,6 +306,9 @@ function renderReminders() {
   choiceCards($('challengeCards'), 'Dismiss challenge',
     Object.entries(ANM.REMINDER_CHALLENGES).map(([id, c]) => ({ id, name: c.name, desc: c.desc })),
     settings.reminderChallenge, (id) => save({ reminderChallenge: id }));
+  const snoozes = settings.reminderMaxSnoozes;
+  $('sumDismiss').textContent = `${ANM.REMINDER_CHALLENGES[settings.reminderChallenge].name}, ${snoozes ? snoozes + (snoozes === 1 ? ' snooze' : ' snoozes') : 'no snoozes'}`;
+  $('sumReminderLook').textContent = ANM.REMINDER_LOOKS[settings.reminderLook.preset].name;
   $('phraseRow').hidden = settings.reminderChallenge !== 'type';
   if (document.activeElement !== $('reminderPhrase')) $('reminderPhrase').value = settings.reminderPhrase;
   $('snoozeMin').value = String(settings.reminderSnoozeMin);
@@ -342,7 +345,6 @@ function renderReminders() {
 
 /* ---------- your time & YouTube ---------- */
 
-const LIMIT_CHOICES = [[0, 'No limit'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours']];
 const fillSelect = (sel, choices, value) => {
   sel.innerHTML = choices.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
   sel.value = String(value);
@@ -350,15 +352,15 @@ const fillSelect = (sel, choices, value) => {
 
 function renderFocus() {
   $('trackingOn').checked = settings.trackingOn;
-  fillSelect($('shortsLimit'), LIMIT_CHOICES, settings.shortsLimit);
-  fillSelect($('youtubeLimit'), LIMIT_CHOICES, settings.youtubeLimit);
-  if (!$('limitMinutes').options.length) fillSelect($('limitMinutes'), LIMIT_CHOICES.slice(1), 30);
+  fillSelect($('shortsLimit'), ANM.LIMIT_CHOICES, settings.shortsLimit);
+  fillSelect($('youtubeLimit'), ANM.LIMIT_CHOICES, settings.youtubeLimit);
+  if (!$('limitMinutes').options.length) fillSelect($('limitMinutes'), ANM.LIMIT_CHOICES.slice(1), 30);
 
   const ul = $('siteLimits');
   ul.innerHTML = '';
   for (const l of settings.siteLimits) {
     const li = el('li');
-    li.appendChild(document.createTextNode(`${l.host} · ${LIMIT_CHOICES.find(([v]) => v === l.minutes)?.[1] || l.minutes + ' min'} a day`));
+    li.appendChild(document.createTextNode(`${l.host} · ${ANM.LIMIT_CHOICES.find(([v]) => v === l.minutes)?.[1] || l.minutes + ' min'} a day`));
     const x = el('button', { 'aria-label': `Remove limit for ${l.host}`, title: 'Remove' }, '×');
     x.addEventListener('click', () => save({ siteLimits: settings.siteLimits.filter((y) => y.host !== l.host) }));
     li.appendChild(x);
@@ -385,12 +387,6 @@ function renderFocus() {
   $('ytSurprise').value = String(settings.ytSurprise);
   $('ytFilterSidebar').checked = settings.ytFilterSidebar;
 }
-
-const FOCUS_MODES = [
-  { id: 'search', icon: '🔎', name: 'Just a search bar', desc: 'No recommendations, a few results at a time.' },
-  { id: 'roulette', icon: '🎲', name: 'Video roulette', desc: 'Random picks and a "Hit me" button, limited spins.' },
-  { id: 'saved', icon: '⭐', name: 'Saved videos', desc: 'Your starred videos, with Play all and Shuffle.' }
-];
 
 // A tiny picture of a look: its background, a card and its accent.
 function lookSwatch(t) {
@@ -420,7 +416,7 @@ function renderYTFocus() {
   $('ytFocusBox').hidden = !settings.ytFocusOn;
   const modes = $('ytFocusModes');
   modes.innerHTML = '';
-  for (const m of FOCUS_MODES) {
+  for (const m of ANM.FOCUS_MODES) {
     const b = el('button', { type: 'button', role: 'radio', class: 'focus-mode', 'aria-checked': String(settings.ytFocusMode === m.id), 'data-key': 'focusmode:' + m.id },
       `<span class="fm-icon" aria-hidden="true">${m.icon}</span><span><b>${ANM.escapeHTML(m.name)}</b><small>${ANM.escapeHTML(m.desc)}</small></span>`);
     b.addEventListener('click', () => save({ ytFocusMode: m.id }));
@@ -432,7 +428,7 @@ function renderYTFocus() {
     const t = id === 'same' ? ANM.getTheme(settings.theme) : ANM.FOCUS_THEMES[id] || ANM.THEMES[id];
     const name = id === 'same' ? `Same as Browser Buddy (${t.name})` : t.name;
     const b = el('button', { type: 'button', role: 'radio', class: 'look', 'aria-checked': String((settings.ytFocusTheme || 'same') === id), 'data-key': 'focuslook:' + id, title: t.tagline || '' },
-      `${lookSwatch(t)}<span>${ANM.escapeHTML(name)}${ANM.FOCUS_THEMES[id] ? ' <em>Focus only</em>' : ''}</span>`);
+      `${lookSwatch(t)}<span>${ANM.escapeHTML(name)}</span>`);
     b.addEventListener('click', () => save({ ytFocusTheme: id }));
     looks.appendChild(b);
   }
@@ -455,6 +451,10 @@ function renderYTFocus() {
   }
   if (document.activeElement !== $('ytBlockWords')) $('ytBlockWords').value = settings.ytBlockWords || '';
   renderRouletteHistory();
+  $('ytPausedNote').hidden = !ANM.isPaused(settings, 'youtube.com');
+  $('sumSearch').textContent = `${settings.ytFocusPerSet} at a time, ${ANM.focusUploaded(settings.ytFocusUploaded).label.toLowerCase()}`;
+  $('sumRoulette').textContent = `${settings.ytRouletteCount} at a time, ${settings.ytRouletteSpins ? settings.ytRouletteSpins + ' spins an hour' : 'no spin limit'}`;
+  $('sumWatch').textContent = settings.ytFocusCleanPlayer ? 'Just the video' : "YouTube's own page";
   $('ytFocusCleanPlayer').checked = settings.ytFocusCleanPlayer;
   $('ytFocusEndReturn').checked = settings.ytFocusEndReturn;
   fillSelect($('ytFocusBarHide'), [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [300, '5 minutes'], [600, '10 minutes'], [900, '15 minutes'], [0, 'Never']], settings.ytFocusBarHide);
@@ -757,6 +757,8 @@ function applyTheme(t) {
 function renderAllowlist() {
   const ul = $('allowlist');
   ul.innerHTML = '';
+  $('pausedCount').hidden = !settings.allowlist.length;
+  $('pausedCount').textContent = settings.allowlist.length;
   if (!settings.allowlist.length) {
     ul.appendChild(el('li', { class: 'empty' }, 'No paused sites. Browser Buddy runs everywhere.'));
     return;
@@ -778,15 +780,15 @@ function render() {
   applyTheme(t);
   document.body.classList.toggle('off', !settings.enabled);
   $('enabled').checked = settings.enabled;
-  $('enabledLabel').textContent = settings.enabled ? 'On' : 'Off';
+  $('enabledLabel').textContent = settings.enabled ? 'On' : 'Off everywhere';
   $('networkBlocking').checked = settings.networkBlocking;
   $('videoAds').checked = settings.videoAds;
 
   const themeOptions = ANM.THEME_ORDER.map((id) => ({ id, name: ANM.THEMES[id].name, desc: ANM.THEMES[id].tagline }));
   choiceCards($('themeCards'), 'Theme', themeOptions, settings.theme, (id) => save({ theme: id }), (o) => themeMini(ANM.THEMES[o.id]));
-  choiceCards($('adStyleCards'), 'Hidden ad style', AD_STYLES, settings.adStyle, (id) => save({ adStyle: id }), adMini);
-  choiceCards($('popupCards'), 'Pop-up handling', POPUP_MODES, settings.popupMode, (id) => save({ popupMode: id }), popupMini);
-  choiceCards($('googleCards'), 'Google sponsored results', GOOGLE_MODES, settings.googleMode, (id) => save({ googleMode: id }), googleMini);
+  choiceCards($('adStyleCards'), 'Hidden ad style', ANM.AD_STYLES, settings.adStyle, (id) => save({ adStyle: id }), adMini);
+  choiceCards($('popupCards'), 'Pop-up handling', ANM.POPUP_MODES, settings.popupMode, (id) => save({ popupMode: id }), popupMini);
+  choiceCards($('googleCards'), 'Google sponsored results', ANM.GOOGLE_MODES, settings.googleMode, (id) => save({ googleMode: id }), googleMini);
 
   $('seasonRow').hidden = settings.adStyle !== 'seasons';
   const seasonSeg = $('season');
@@ -816,8 +818,7 @@ function render() {
   renderApps();
   renderReminders();
   renderFocus();
-  renderSitePreview();
-  renderGooglePreview();
+  renderPreviews();
 
   if (focusedKey) {
     const again = document.querySelector(`[data-key="${CSS.escape(focusedKey)}"]`);
@@ -827,54 +828,41 @@ function render() {
   if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
 }
 
-// Each settings section folds open/closed from its heading. Which ones are folded is remembered
-// in this browser only (it's just a view preference, separate from your settings).
-function makeCollapsible() {
-  let folded = {};
-  try { folded = JSON.parse(localStorage.getItem('anm-folded') || '{}'); } catch (e) {}
-  document.querySelectorAll('.settings > section').forEach((sec, i) => {
-    const h2 = sec.querySelector('h2');
-    const key = sec.dataset.fold || 'section' + (i + 1);
-    const body = document.createElement('div');
-    body.className = 'section-body';
-    body.id = 'body-' + key;
-    while (h2.nextSibling) body.appendChild(h2.nextSibling);
-    sec.appendChild(body);
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'section-toggle';
-    btn.setAttribute('aria-controls', body.id);
-    btn.append(...h2.childNodes);
-    btn.insertAdjacentHTML('beforeend', '<span class="chev" aria-hidden="true"></span>');
-    h2.appendChild(btn);
-    const set = (open) => {
-      btn.setAttribute('aria-expanded', String(open));
-      body.hidden = !open;
-      sec.classList.toggle('folded', !open);
-    };
-    set(!folded[key]);
-    btn.addEventListener('click', () => {
-      const open = btn.getAttribute('aria-expanded') !== 'true';
-      set(open);
-      folded[key] = !open;
-      try { localStorage.setItem('anm-folded', JSON.stringify(folded)); } catch (e) {}
-    });
-  });
+// One page of settings at a time, picked in the sidebar. The page is in the address (options.html#youtube),
+// so the toolbar menu can link straight to one; without one you get the page you were on last.
+const PAGES = ['look', 'ads', 'youtube', 'apps', 'time', 'paused'];
+const PREVIEW_PAGES = ['look', 'ads'];
+let page = null;
+
+function showPage() {
+  let last = null;
+  try { last = localStorage.getItem('anm-settings-page'); } catch (e) {}
+  const next = [location.hash.slice(1), last].find((id) => PAGES.includes(id)) || 'look';
+  if (next === page) return;
+  page = next;
+  try { localStorage.setItem('anm-settings-page', page); } catch (e) {}
+  for (const id of PAGES) {
+    $('page-' + id).hidden = id !== page;
+    if (id === page) $('nav-' + id).setAttribute('aria-current', 'page');
+    else $('nav-' + id).removeAttribute('aria-current');
+  }
+  render();
+  window.scrollTo(0, 0);
 }
 
 async function init() {
-  makeCollapsible();
   settings = await ANM.loadSettings();
-  render();
+  showPage();
+  window.addEventListener('hashchange', showPage);
+  $('ytUnpause').addEventListener('click', () => save({ allowlist: ANM.pauseList(settings, 'youtube.com', false) }));
+  // Drawn again once it's open: the clock preview fits itself to its box.
+  $('foldReminderLook').addEventListener('toggle', renderReminders);
 
   $('enabled').addEventListener('change', (e) => save({ enabled: e.target.checked }));
   $('networkBlocking').addEventListener('change', (e) => save({ networkBlocking: e.target.checked }));
   wireFocus();
   $('addReminder').addEventListener('click', () => {
-    const used = settings.reminders.length;
-    const r = used ? { start: '14:00', end: '18:00', every: 60, label: 'Screen break', note: 'Stand up, stretch, get some water.' }
-      : { start: '23:00', end: '06:00', every: 30, label: 'Bedtime', note: 'Time to wrap up and get some sleep.' };
-    save({ reminders: [...settings.reminders, { id: Math.random().toString(36).slice(2, 9), days: [], on: true, ...r }] });
+    save({ reminders: [...settings.reminders, ANM.newReminder(settings.reminders.length)] });
   });
   $('reminderHeadsUp').addEventListener('change', (e) => save({ reminderHeadsUp: e.target.checked }));
   $('reminderPhrase').addEventListener('change', (e) => save({ reminderPhrase: e.target.value.trim() || ANM.DEFAULTS.reminderPhrase }));
