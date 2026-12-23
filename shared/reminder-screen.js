@@ -52,6 +52,7 @@ const REMINDER_CSS = `
 button{all:unset;cursor:pointer;position:relative;overflow:hidden;border-radius:999px;padding:12px 22px;font:700 15px/1.2 var(--font);
   background:var(--btn);color:var(--ink);text-align:center;min-width:150px;-webkit-tap-highlight-color:transparent;user-select:none}
 button.primary{background:var(--accent);color:var(--accent-ink)}
+.screen:focus{outline:none}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 button[disabled]{opacity:.4;cursor:not-allowed}
 button .fill{position:absolute;inset:0;background:currentColor;opacity:.22;transform-origin:left;transform:scaleX(0)}
@@ -108,14 +109,40 @@ ANM.reminderLookVars = function (look) {
     `--btn:${L.btn};--font:${F.css};--weight:${F.weight};`;
 };
 
-// payload: { label, note, snoozesLeft, snoozeMin, challenge, phrase, look }
+// While the full-screen reminder is up, the page underneath gets no key presses at all. Otherwise
+// typing the phrase also triggers the page's shortcuts (on YouTube: k / space pause, m mutes, f goes
+// full screen…). Added as soon as this file loads, before the page's own listeners, so it runs first.
+// Typing itself still works: only the page's listeners are skipped, not the browser's own behaviour.
+ANM.reminderKeys = { screen: null, down: new Set() };
+for (const type of ['keydown', 'keypress', 'keyup']) {
+  globalThis.addEventListener(type, (e) => {
+    const K = ANM.reminderKeys;
+    if (K.screen) {
+      e.stopImmediatePropagation();
+      if (type === 'keydown') K.down.add(e.code);
+      if (type === 'keyup') K.down.delete(e.code);
+      K.screen.onKey(e);
+    } else if (K.down.has(e.code)) {
+      // The key that closed the reminder is still held: its repeats aren't meant for the page either.
+      if (type === 'keydown' && !e.repeat) { K.down.delete(e.code); return; }
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (type === 'keyup') K.down.delete(e.code);
+    }
+  }, true);
+}
+
+// payload: { label, note, snoozesLeft, snoozeMin, challenge, phrase, look, end }
+// end (ms, optional) = when the reminder stops being relevant; the screen then closes by itself.
 ANM.ReminderScreen = class {
-  constructor(payload, { container = null, compact = false, onSnooze = () => {}, onDismiss = () => {} } = {}) {
+  constructor(payload, { container = null, compact = false, onSnooze = () => {}, onDismiss = () => {}, onExpire = () => {} } = {}) {
     this.p = payload;
     this.container = container;
     this.compact = compact;
     this.onSnooze = onSnooze;
     this.onDismiss = onDismiss;
+    this.onExpire = onExpire;
+    this.keyHandlers = new Map(); // element → { keydown, keyup }
     this.host = document.createElement('anm-reminder');
     this.root = this.host.attachShadow({ mode: 'open' });
     if (container) this.host.style.cssText = 'position:absolute;inset:0;display:block;border-radius:inherit;overflow:hidden';
@@ -127,7 +154,7 @@ ANM.ReminderScreen = class {
     const L = ANM.REMINDER_LOOKS[look.preset] || ANM.REMINDER_LOOKS.night;
     const msg = p.note || 'Time to wrap up what you\'re doing.';
     this.root.innerHTML = `<style>:host{${ANM.reminderLookVars(look)}}${REMINDER_CSS}</style>
-      <div class="screen${this.container ? ' contained' : ''}${this.compact ? ' compact' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="clock" aria-describedby="msg">
+      <div class="screen${this.container ? ' contained' : ''}${this.compact ? ' compact' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="clock" aria-describedby="msg" tabindex="-1">
         <div class="deco">${decoHTML(L.deco)}</div>
         <div class="center">
           <div class="label"></div>
@@ -167,8 +194,30 @@ ANM.ReminderScreen = class {
     const stop = () => { clearTimeout(timer); timer = null; btn.classList.remove('holding'); };
     btn.addEventListener('pointerdown', start);
     ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((ev) => btn.addEventListener(ev, stop));
-    btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); start(e); } });
-    btn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') stop(); });
+    this.handleKeys(btn, {
+      keydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); start(e); } },
+      keyup: (e) => { if (e.key === ' ' || e.key === 'Enter') stop(); }
+    });
+  }
+
+  // Key handling for one of our controls. Full screen, onKey() calls these (the events themselves are
+  // stopped before they get here); in the settings preview they're ordinary listeners.
+  handleKeys(el, handlers) {
+    this.keyHandlers.set(el, handlers);
+    for (const [type, fn] of Object.entries(handlers)) el.addEventListener(type, fn);
+  }
+
+  onKey(e) {
+    if (e.key === 'Escape') e.preventDefault();
+    if (e.target !== this.host) {
+      // The page took the focus: take it back, so what you type lands in the reminder.
+      if (e.type !== 'keydown') return;
+      if (e.key === 'Tab' || e.key === ' ' || e.key === 'Enter') e.preventDefault();
+      this.focusFirst();
+      return;
+    }
+    const handlers = this.keyHandlers.get(this.root.activeElement);
+    if (handlers && handlers[e.type]) handlers[e.type](e);
   }
 
   renderActions() {
@@ -241,7 +290,7 @@ ANM.ReminderScreen = class {
         dismiss.disabled = !ok;
         gate.classList.toggle('ok', ok);
       });
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !dismiss.disabled) finish('dismiss'); });
+      this.handleKeys(input, { keydown: (e) => { if (e.key === 'Enter' && !dismiss.disabled) finish('dismiss'); } });
       dismiss.addEventListener('click', () => !dismiss.disabled && finish('dismiss'));
     }
   }
@@ -250,20 +299,15 @@ ANM.ReminderScreen = class {
     if (this.host.isConnected) return;
     if (!this.container && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     (this.container || document.documentElement).appendChild(this.host);
-    this.clock = setInterval(() => this.tick(), 1000);
+    this.clock = setInterval(() => { if (!this.expired()) this.tick(); }, 1000);
+    // Coming back to a tab or waking the laptop: don't wait for the next tick to notice it's over.
+    this.onVisible = () => this.expired();
+    document.addEventListener('visibilitychange', this.onVisible);
     if (!this.container) {
       // Freeze the page underneath and keep keyboard focus inside the reminder.
       this.prevOverflow = document.documentElement.style.getPropertyValue('overflow');
       document.documentElement.style.setProperty('overflow', 'hidden', 'important');
-      this.trap = (e) => {
-        if (!this.host.isConnected) return;
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
-        if (e.target !== this.host && !this.host.contains(e.target)) {
-          e.stopPropagation();
-          if (e.key === 'Tab') { e.preventDefault(); this.focusFirst(); }
-        }
-      };
-      addEventListener('keydown', this.trap, true);
+      ANM.reminderKeys.screen = this;
       // If the page tries to remove us, come right back.
       this.guard = new MutationObserver(() => { if (!this.host.isConnected && !this.closed) document.documentElement.appendChild(this.host); });
       this.guard.observe(document.documentElement, { childList: true });
@@ -273,8 +317,17 @@ ANM.ReminderScreen = class {
     if (!this.container) setTimeout(() => this.focusFirst(), 50);
   }
 
+  // Past its end time (the window is over): close quietly. True if it closed.
+  expired() {
+    if (this.closed || !this.p.end || Date.now() < this.p.end) return false;
+    this.hide();
+    this.onExpire();
+    return true;
+  }
+
   focusFirst() {
-    const el = this.root.querySelector('input, button:not([disabled])');
+    // With every button still locked ("wait it out"), hold the focus on the screen itself.
+    const el = this.root.querySelector('input, button:not([disabled])') || this.root.querySelector('.screen');
     if (el) el.focus({ preventScroll: true });
   }
 
@@ -283,7 +336,8 @@ ANM.ReminderScreen = class {
     clearInterval(this.clock);
     clearTimeout(this.waitTimer);
     if (this.guard) this.guard.disconnect();
-    if (this.trap) removeEventListener('keydown', this.trap, true);
+    document.removeEventListener('visibilitychange', this.onVisible);
+    if (ANM.reminderKeys.screen === this) ANM.reminderKeys.screen = null;
     if (!this.container) {
       if (this.prevOverflow) document.documentElement.style.setProperty('overflow', this.prevOverflow);
       else document.documentElement.style.removeProperty('overflow');

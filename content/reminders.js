@@ -28,7 +28,8 @@ ANM.Reminders = {
     if (this.screen) return;
     this.screen = new ANM.ReminderScreen(payload, {
       onSnooze: () => { this.screen = null; this.send('reminderSnooze'); },
-      onDismiss: () => { this.screen = null; this.send('reminderDismiss'); }
+      onDismiss: () => { this.screen = null; this.send('reminderDismiss'); },
+      onExpire: () => { this.screen = null; } // its time window is over
     });
     this.screen.show();
   },
