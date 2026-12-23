@@ -104,7 +104,7 @@ function renderAppsRow() {
     b.setAttribute('aria-label', b.title);
     if (hasChrome) {
       const img = el('img', { alt: '' });
-      ANM.AppLogos.paint(img, s.icon || chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(a.url) + '&size=32', settings, ANM.getTheme(settings.theme));
+      ANM.AppLogos.paint(img, s.icon || chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(a.url) + '&size=32', a.url, settings, ANM.getTheme(settings.theme));
       b.appendChild(img);
     }
     if (mark) b.appendChild(el('b', { class: `${settings.appsBadge || 'red'}${mark.text ? '' : ' dot'}` }, mark.text));
@@ -160,6 +160,8 @@ function renderAppsTab() {
   add.textContent = here ? `Remove ${here.name} from my apps` : `Add ${host}`;
   $('appsOpts').hidden = !settings.appsOn;
   radios('appsSide', [{ id: 'left', name: 'Left' }, { id: 'right', name: 'Right' }], settings.appsSide, (id) => save({ appsSide: id }));
+  radios('appsSize', ANM.APP_SIZES, settings.appsSize, (id) => save({ appsSize: id }));
+  radios('appsStyle', ANM.ICON_STYLES, settings.appsStyle, (id) => save({ appsStyle: id }));
   radios('appsLogo', ANM.LOGO_STYLES, settings.appsLogo, (id) => save({ appsLogo: id }));
   $('logoColorRow').hidden = settings.appsLogo !== 'custom';
   $('appsLogoColor').value = settings.appsLogoColor;
