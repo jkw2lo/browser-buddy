@@ -96,6 +96,7 @@ function renderAppsRow() {
   const live = new Map(liveApps.map((a) => [a.id, a]));
   const row = $('appsRow'), here = thisApp();
   row.innerHTML = '';
+  row.classList.toggle('no-dots', ANM.hideOpenDots(settings));
   apps.slice(0, 7).forEach((a, i) => {
     const s = live.get(a.id) || {};
     const b = el('button', { class: 'app' + (s.open ? ' open' : '') + (a === here ? ' here' : '') });
