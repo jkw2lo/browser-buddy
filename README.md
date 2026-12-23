@@ -100,7 +100,8 @@ Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles
 - **Bring here**: when app tabs are spread across windows, a small button under the circles moves them all into the window you're in (no reload, still pinned).
 - **⌥1–⌥4** (Alt+1–4) jump to your first four apps (change at `chrome://extensions/shortcuts`).
 - The toolbar popup shows the same circles (useful on Chrome's own pages, where extensions can't draw) and can add the site you're on.
-- **Logos** can keep their own colours or all be drawn in one: black & white, pink, matching the look, or a colour you pick. A white logo on a light bar turns black by itself.
+- **Unread badges** can be a number, a dot or nothing, for each app, in red, your look's colour or a quiet grey. They stay steady while a site flashes its tab title (Messenger does), and clear when you look at the tab.
+- **Logos** are all drawn at the same size, from a sharp copy of the site's icon. They can keep their own colours or all be drawn in one: black & white, pink, matching the look, or a colour you pick. A white logo on a light bar turns black by itself.
 - Optional: pin app tabs in Chrome's tab strip, open your apps when Chrome starts, slide the dock to the edge until you point at it, give it its own look.
 
 ### One tab per site

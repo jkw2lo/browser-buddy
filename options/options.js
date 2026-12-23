@@ -580,6 +580,7 @@ function renderApps() {
       <span class="app-ic">${logo ? '<img alt="">' : ''}<i>${ANM.escapeHTML((a.name || '?').charAt(0).toUpperCase())}</i></span>
       <input class="a-name" type="text" aria-label="Name" data-key="app:${i}:name">
       <input class="a-url" type="text" aria-label="Address" data-key="app:${i}:url">
+      <select class="a-alert" title="When something's unread" aria-label="${ANM.escapeHTML(a.name)}: when something's unread, show" data-key="app:${i}:alert"></select>
       <span class="a-key">${i < 4 ? '⌥' + (i + 1) : ''}</span>
       <span class="c-btns">
         <button type="button" class="c-up" title="Move up" aria-label="Move ${ANM.escapeHTML(a.name)} up" data-key="app:${i}:up">↑</button>
@@ -597,6 +598,9 @@ function renderApps() {
     const update = (patch) => { const next = (settings.apps || []).map((x) => ({ ...x })); next[i] = { ...next[i], ...patch }; save({ apps: next }); };
     name.addEventListener('change', () => update({ name: name.value.trim() || a.name }));
     url.addEventListener('change', () => { const u = appUrl(url.value); if (u) update({ url: u }); else url.value = a.url; });
+    const alert = li.querySelector('.a-alert');
+    fillSelect(alert, ANM.APP_ALERTS.map(([v, t]) => [v, 'Unread: ' + t.toLowerCase()]), a.alert || 'count');
+    alert.addEventListener('change', () => update({ alert: alert.value }));
     const move = (d) => { const next = [...(settings.apps || [])]; const [x] = next.splice(i, 1); next.splice(i + d, 0, x); save({ apps: next }); };
     const up = li.querySelector('.c-up'), down = li.querySelector('.c-down');
     up.disabled = i === 0;
@@ -626,6 +630,13 @@ function renderApps() {
   }
   $('appsLogoColor').hidden = settings.appsLogo !== 'custom';
   $('appsLogoColor').value = settings.appsLogoColor;
+  const badge = $('appsBadge');
+  badge.innerHTML = '';
+  for (const [id, name] of ANM.APP_BADGES) {
+    const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String((settings.appsBadge || 'red') === id), 'data-key': 'appsbadge:' + id }, name);
+    b.addEventListener('click', () => save({ appsBadge: id }));
+    badge.appendChild(b);
+  }
   const side = $('appsSide');
   side.innerHTML = '';
   for (const id of ['left', 'right']) {

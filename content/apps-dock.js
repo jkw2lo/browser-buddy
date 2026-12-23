@@ -103,44 +103,67 @@ ANM.AppsDock = {
     this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
     this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
     const nav = this.root.querySelector('.dock');
-    const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, a.open, a.unread, a.here, a.elsewhere, (a.icon || '').length, (a.icon || '').slice(-24)])
+    // Redrawn only when the apps or their logos change. Counts and which are open change often, and
+    // redrawing for those made every logo flicker, so they're updated in place (paintState).
+    const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, (a.icon || '').length, (a.icon || '').slice(-24)])
       .concat(ANM.AppLogos.tint(s, theme), ANM.isDarkTheme(theme)));
-    if (sig === this.sig) return;
+    if (sig === this.sig) { this.paintState(nav, apps); return; }
     this.sig = sig;
     nav.innerHTML = '';
-    apps.forEach((a, i) => {
+    apps.forEach((a) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'app' + (a.open ? ' open' : '') + (a.here ? ' here' : '');
-      const status = a.here ? ' (you are here)' : a.open ? '' : ' (not open: opens it)';
-      const unread = a.unread ? `, ${a.unread} unread` : '';
-      b.setAttribute('aria-label', `${a.name}${unread}${status}`);
-      b.title = `${a.name}${unread}${status}${i < 4 ? `  ·  ⌥${i + 1}` : ''}\n⌘-click for a new tab · drag to move`;
+      b.className = 'app';
       const letter = ANM.escapeHTML((a.name || '?').trim().charAt(0).toUpperCase());
       // The app's own kept icon (never one with an unread number on it), else Chrome's icon cache.
-      b.innerHTML = `<span class="face"><img alt=""><i class="letter">${letter}</i></span>`
-        + (a.unread ? `<b class="badge">${a.unread > 99 ? '99+' : a.unread}</b>` : '');
+      b.innerHTML = `<span class="face"><img alt=""><i class="letter">${letter}</i></span>`;
       const img = b.querySelector('img');
       // Chrome's icon cache answers sites it hasn't seen with a plain grey globe (16×16); use the letter then.
       img.addEventListener('load', () => { if (a.icon || img.naturalWidth > 16 || !this.hasRuntime()) b.classList.add('has-icon'); });
       img.addEventListener('error', () => img.remove());
-      ANM.AppLogos.paint(img, a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url), s, theme);
+      if (ANM.AppLogos.paint(img, a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url), s, theme) && a.icon) b.classList.add('has-icon');
       b.addEventListener('click', (e) => {
         if (this.justDragged) { this.justDragged = false; return; }
         if (e.metaKey || e.ctrlKey || e.shiftKey) this.openNew(a);
-        else this.open(a);
+        else this.open(b.app);
       });
       b.addEventListener('auxclick', (e) => { if (e.button === 1) { e.preventDefault(); this.openNew(a); } });
       b.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll on middle-click
       nav.appendChild(b);
     });
+    this.paintState(nav, apps);
+  },
+
+  // What changes while you browse: which are open, where you are, what's unread.
+  paintState(nav, apps) {
+    nav.querySelectorAll('.app').forEach((b, i) => {
+      const a = b.app = apps[i];
+      const badge = ANM.appBadge(a.alert, a.unread);
+      b.classList.toggle('open', !!a.open);
+      b.classList.toggle('here', !!a.here);
+      const status = a.here ? ' (you are here)' : a.open ? '' : ' (not open: opens it)';
+      const label = `${a.name}${badge ? badge.label : ''}${status}`;
+      if (b.getAttribute('aria-label') !== label) {
+        b.setAttribute('aria-label', label);
+        b.title = `${label}${i < 4 ? `  ·  ⌥${i + 1}` : ''}\n⌘-click for a new tab · drag to move`;
+      }
+      let mark = b.querySelector('.badge');
+      if (!badge) { if (mark) mark.remove(); return; }
+      if (!mark) { mark = document.createElement('b'); b.appendChild(mark); }
+      mark.className = `badge ${this.settings.appsBadge || 'red'}${badge.text ? '' : ' dot'}`;
+      if (mark.textContent !== badge.text) mark.textContent = badge.text;
+    });
     // Some app tabs are in other windows: one button brings them all here.
-    const away = apps.filter((a) => a.elsewhere);
+    const away = apps.filter((a) => a.elsewhere), old = nav.querySelector('.gather');
+    const names = away.map((a) => a.name).join(', ');
+    if (old && old.dataset.names === names) return;
+    if (old) old.remove();
     if (away.length) {
       const g = document.createElement('button');
       g.type = 'button';
       g.className = 'gather';
-      const label = `Bring my apps to this window (${away.map((a) => a.name).join(', ')} ${away.length === 1 ? 'is' : 'are'} in another window)`;
+      g.dataset.names = names;
+      const label = `Bring my apps to this window (${names} ${away.length === 1 ? 'is' : 'are'} in another window)`;
       g.title = label;
       g.setAttribute('aria-label', label);
       g.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="7.5" width="9.5" height="9.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 3l6.2 6.2M9.6 4.8v4.6H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -244,7 +267,7 @@ ANM.AppsDock = {
     .app:hover .face { transform: scale(1.1); }
     .app:active .face { transform: scale(.94); }
     .app:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
-    img { width: 24px; height: 24px; display: none; }
+    img { width: 30px; height: 30px; display: none; } /* (its margin is part of the picture: ANM.AppLogos.fit) */
     .app.has-icon img { display: block; }
     .letter { font: 800 16px/1 var(--anm-font); font-style: normal; color: var(--anm-ink); }
     .app.has-icon .letter { display: none; }
@@ -259,6 +282,9 @@ ANM.AppsDock = {
     .gather:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; border-radius: 8px; }
     .badge { position: absolute; top: -4px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
       background: #e5484d; color: #fff; font: 700 10.5px/17px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--anm-surface); }
+    .badge.theme { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    .badge.quiet { background: var(--anm-muted); color: var(--anm-surface); }
+    .badge.dot { top: -1px; right: -1px; min-width: 11px; width: 11px; height: 11px; padding: 0; }
     @media (prefers-reduced-motion: reduce) { .dock, .face { transition: none; } }
     @media print { :host { display: none !important; } }`
 };
