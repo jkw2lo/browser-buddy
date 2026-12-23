@@ -265,9 +265,9 @@ h2 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
 .app-list { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
 .app-list .empty { color: var(--muted); font-size: 13px; }
 .app-row { display: grid; grid-template-columns: 34px minmax(90px, 1fr) minmax(130px, 2fr) auto 26px auto; gap: 6px; align-items: center; }
-.app-ic { width: 34px; height: 34px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
+.app-ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
 .app-ic { position: relative; overflow: hidden; }
-.app-ic img { width: 27px; height: 27px; position: relative; z-index: 1; }
+.app-ic img { width: 34px; height: 34px; position: relative; z-index: 1; }
 .app-ic i { position: absolute; font-style: normal; font-weight: 800; font-size: 14px; color: var(--muted); }
 .app-ic img + i { visibility: hidden; }
 .app-row input, .app-add input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--border);

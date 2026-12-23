@@ -590,7 +590,7 @@ function renderApps() {
     const ic = li.querySelector('.app-ic img');
     if (ic) {
       ic.addEventListener('error', () => ic.remove());
-      ANM.AppLogos.paint(ic, logo, settings, ANM.getTheme(settings.theme));
+      ANM.AppLogos.paint(ic, logo, a.url, settings, ANM.getTheme(settings.theme));
     }
     const [name, url] = li.querySelectorAll('input');
     name.value = a.name || '';
@@ -621,6 +621,22 @@ function renderApps() {
     b.addEventListener('click', () => save({ appsTheme: id }));
     looks.appendChild(b);
   }
+  const pick = (id, list) => {
+    const box = $(id);
+    box.innerHTML = '';
+    for (const o of list) {
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(settings[id] === o.id), 'data-key': id + ':' + o.id }, o.name);
+      b.addEventListener('click', () => save({ [id]: o.id }));
+      box.appendChild(b);
+    }
+  };
+  pick('appsStyle', ANM.ICON_STYLES);
+  pick('appsSize', ANM.APP_SIZES);
+  $('appsStyleNote').textContent = {
+    original: "Each site's own logo.",
+    flat: 'The same circle for every app, in one solid colour. No gradients.',
+    minimal: 'Thin line symbols, all the same weight.'
+  }[settings.appsStyle] || '';
   const logos = $('appsLogos');
   logos.innerHTML = '';
   for (const { id, name } of ANM.LOGO_STYLES) {

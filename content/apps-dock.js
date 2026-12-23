@@ -1,6 +1,7 @@
 // Pinned apps dock: a small stack of round site icons on the edge of every page. Click one to jump to
-// that site's tab (in whatever window it's in), or open it if it isn't open. Faded means not open, a
-// badge shows unread counts the site puts in its tab title, and a ring marks the one you're on.
+// that site's tab (in whatever window it's in), or open it if it isn't open. A dot at the edge means
+// it's open, a longer mark is the one you're on, and a badge shows unread counts the site puts in its
+// tab title. The icons' design and colours are in shared/app-logos.js.
 // Drag it to move it up or down the edge, or across to the other side; it stays where you leave it.
 // ⌘/Ctrl-click or middle-click a circle opens an extra tab of that app. When some app tabs are in
 // other windows, a small button under the circles brings them all into this window.
@@ -100,13 +101,13 @@ ANM.AppsDock = {
     const y = typeof s.appsY === 'number' ? Math.min(0.95, Math.max(0.05, s.appsY)) : null;
     // --anm-unzoom undoes the page zoom: the dock is scaled by it, and so is its gap from the edge.
     // (top is a % of the window, which zoom doesn't change.)
-    this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
+    this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};--s:${ANM.appSize(s)}px;` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
     this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
     const nav = this.root.querySelector('.dock');
     // Redrawn only when the apps or their logos change. Counts and which are open change often, and
     // redrawing for those made every logo flicker, so they're updated in place (paintState).
     const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, (a.icon || '').length, (a.icon || '').slice(-24)])
-      .concat(ANM.AppLogos.tint(s, theme), ANM.isDarkTheme(theme)));
+      .concat(ANM.AppLogos.look(s, theme)));
     if (sig === this.sig) { this.paintState(nav, apps); return; }
     this.sig = sig;
     nav.innerHTML = '';
@@ -119,9 +120,10 @@ ANM.AppsDock = {
       b.innerHTML = `<span class="face"><img alt=""><i class="letter">${letter}</i></span>`;
       const img = b.querySelector('img');
       // Chrome's icon cache answers sites it hasn't seen with a plain grey globe (16×16); use the letter then.
-      img.addEventListener('load', () => { if (a.icon || img.naturalWidth > 16 || !this.hasRuntime()) b.classList.add('has-icon'); });
+      const drawn = a.icon || (s.appsStyle !== 'original' && ANM.appGlyph(a.url));
+      img.addEventListener('load', () => { if (drawn || img.naturalWidth > 16 || !this.hasRuntime()) b.classList.add('has-icon'); });
       img.addEventListener('error', () => img.remove());
-      if (ANM.AppLogos.paint(img, a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url), s, theme) && a.icon) b.classList.add('has-icon');
+      if (ANM.AppLogos.paint(img, a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url), a.url, s, theme) && drawn) b.classList.add('has-icon');
       b.addEventListener('click', (e) => {
         if (this.justDragged) { this.justDragged = false; return; }
         if (e.metaKey || e.ctrlKey || e.shiftKey) this.openNew(a);
@@ -251,9 +253,10 @@ ANM.AppsDock = {
     :host(.shared) { top: 30%; }
     :host(.right) { right: calc(10px * var(--anm-unzoom, 1)); transform-origin: right center; }
     :host(.left), :host(.dragging) { left: calc(10px * var(--anm-unzoom, 1)); transform-origin: left center; }
-    .dock { display: flex; flex-direction: column; gap: 8px; padding: 7px; border-radius: 999px;
-      background: color-mix(in srgb, var(--anm-surface) 82%, transparent); border: 1px solid var(--anm-border);
-      box-shadow: 0 6px 22px rgba(0,0,0,.14); backdrop-filter: blur(8px); transition: transform .25s ease, opacity .25s ease; }
+    .dock { --gap: calc(var(--s) * .16); --pad: calc(var(--s) * .24); display: flex; flex-direction: column; gap: var(--gap);
+      padding: calc(var(--pad) * .9) var(--pad); border-radius: 999px;
+      background: color-mix(in srgb, var(--anm-surface) 90%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--anm-ink) 9%, transparent), 0 4px 18px rgba(0,0,0,.12);
+      backdrop-filter: blur(14px) saturate(1.4); transition: transform .25s ease, opacity .25s ease; }
     :host(.tuck.right) .dock { transform: translateX(calc(100% - 8px)); opacity: .55; }
     :host(.tuck.left) .dock { transform: translateX(calc(-100% + 8px)); opacity: .55; }
     :host(.tuck) .dock:hover, :host(.tuck) .dock:focus-within, :host(.dragging) .dock { transform: none; opacity: 1; }
@@ -261,30 +264,34 @@ ANM.AppsDock = {
     :host(.dragging) .dock { cursor: grabbing; box-shadow: 0 14px 36px rgba(0,0,0,.24); transition: none; }
     :host(.dragging) .app { cursor: grabbing; }
     :host(.dragging) .app .face { transform: none; }
-    .app { all: unset; position: relative; width: 38px; height: 38px; cursor: pointer; border-radius: 50%; display: block; }
-    .face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
-      background: var(--anm-soft); transition: transform .15s ease, box-shadow .15s ease; }
-    .app:hover .face { transform: scale(1.1); }
+    .app { all: unset; position: relative; width: var(--s); height: var(--s); cursor: pointer; border-radius: 50%; display: block; }
+    .face { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; transition: transform .15s ease, background .15s ease; }
+    .app:hover .face { transform: scale(1.08); background: color-mix(in srgb, var(--anm-ink) 7%, transparent); }
     .app:active .face { transform: scale(.94); }
     .app:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
-    img { width: 30px; height: 30px; display: none; } /* (its margin is part of the picture: ANM.AppLogos.fit) */
+    img { width: 100%; height: 100%; display: none; } /* (its margin is part of the picture: shared/app-logos.js) */
     .app.has-icon img { display: block; }
-    .letter { font: 800 16px/1 var(--anm-font); font-style: normal; color: var(--anm-ink); }
+    .letter { width: 76%; height: 76%; border-radius: 50%; display: grid; place-items: center; background: var(--anm-soft);
+      font: 700 calc(var(--s) * .4)/1 var(--anm-font); font-style: normal; color: var(--anm-ink); }
     .app.has-icon .letter { display: none; }
-    .app.here .face { box-shadow: 0 0 0 2.5px var(--anm-accent); }
-    .app:not(.open) .face { opacity: .6; }
-    .app:not(.open):hover .face { opacity: 1; }
-    .gather { all: unset; box-sizing: border-box; width: 38px; height: 30px; margin-top: -2px; padding-top: 6px; display: grid; place-items: center; cursor: pointer;
-      color: var(--anm-muted); border-top: 1px solid var(--anm-border); }
-    .gather svg { width: 18px; height: 18px; transition: transform .15s ease; }
+    /* Open: a dot at the edge. Where you are: a longer mark. */
+    .app::after { content: ''; position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 3px; background: var(--anm-muted);
+      transform: translateY(-50%); opacity: 0; transition: height .2s ease, opacity .2s ease; }
+    :host(.right) .app::after { right: calc(var(--pad) / -2 - 1.5px); }
+    :host(.left) .app::after { left: calc(var(--pad) / -2 - 1.5px); }
+    .app.open::after { opacity: .75; }
+    .app.here::after { opacity: 1; height: 46%; background: var(--anm-accent); }
+    .gather { all: unset; box-sizing: border-box; width: var(--s); height: calc(var(--s) * .8); padding-top: calc(var(--gap) * .8); display: grid; place-items: center; cursor: pointer;
+      color: var(--anm-muted); border-top: 1px solid color-mix(in srgb, var(--anm-ink) 12%, transparent); }
+    .gather svg { width: calc(var(--s) * .48); height: calc(var(--s) * .48); transition: transform .15s ease; }
     .gather:hover { color: var(--anm-ink); }
     .gather:hover svg { transform: translate(1px, 1px) scale(1.08); }
     .gather:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; border-radius: 8px; }
-    .badge { position: absolute; top: -4px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
-      background: #e5484d; color: #fff; font: 700 10.5px/17px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--anm-surface); }
+    .badge { position: absolute; --b: calc(var(--s) * .3 + 6px); top: calc(var(--b) * -.24); right: calc(var(--b) * -.28); min-width: var(--b); height: var(--b); padding: 0 calc(var(--b) * .24); box-sizing: border-box; border-radius: 99px;
+      background: #e5484d; color: #fff; font: 700 calc(var(--b) * .64)/var(--b) system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--anm-surface); }
     .badge.theme { background: var(--anm-accent); color: var(--anm-accent-ink); }
     .badge.quiet { background: var(--anm-muted); color: var(--anm-surface); }
-    .badge.dot { top: -1px; right: -1px; min-width: 11px; width: 11px; height: 11px; padding: 0; }
+    .badge.dot { top: 0; right: 0; min-width: calc(var(--b) * .58); width: calc(var(--b) * .58); height: calc(var(--b) * .58); padding: 0; }
     @media (prefers-reduced-motion: reduce) { .dock, .face { transition: none; } }
     @media print { :host { display: none !important; } }`
 };

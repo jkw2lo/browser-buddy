@@ -208,10 +208,14 @@
               <button type="submit">Add app</button>
             </form>
 
-            <b class="fg-title">Logos</b>
+            <b class="fg-title">Icons</b>
             <div class="snooze-row">
-              <div class="segmented seasons" id="appsLogos" role="radiogroup" aria-label="Logo colours"></div>
-              <input type="color" id="appsLogoColor" aria-label="Logo colour" hidden>
+              <div class="segmented" id="appsStyle" role="radiogroup" aria-label="Icon design"></div>
+            </div>
+            <span class="snooze-note" id="appsStyleNote"></span>
+            <div class="snooze-row">
+              <div class="segmented seasons" id="appsLogos" role="radiogroup" aria-label="Icon colours"></div>
+              <input type="color" id="appsLogoColor" aria-label="Icon colour" hidden>
             </div>
 
             <b class="fg-title">Unread badge</b>
@@ -220,8 +224,9 @@
             </div>
             <span class="snooze-note">In the list above, each app can show a number, just a dot, or nothing when something's unread. This changes the circles here; the app's own sounds, Mac notifications and tab title are set in the app and in Chrome.</span>
 
-            <b class="fg-title">Position</b>
+            <b class="fg-title">Size and position</b>
             <div class="snooze-row">
+              <div class="segmented" id="appsSize" role="radiogroup" aria-label="Size"></div>
               <div class="segmented" id="appsSide" role="radiogroup" aria-label="Which side"></div>
               <label class="mini-toggle"><input type="checkbox" id="appsTuck"> Tuck away until I point at it</label>
               <button type="button" class="link-btn" id="appsResetPos" hidden>Put it back in the middle</button>

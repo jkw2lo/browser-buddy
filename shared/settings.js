@@ -22,7 +22,9 @@ ANM.DEFAULTS = {
     { id: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com/' }
   ],
   appsTheme: 'same',       // the dock's own look: same (as Browser Buddy) | clean | cleanDark | paper | any theme
-  appsLogo: 'original',    // logo colours: original | mono (black, or white on a dark look) | pink | theme | custom
+  appsStyle: 'original',   // icon design: original (the site's logo) | flat | minimal (ANM.ICON_STYLES)
+  appsSize: 'medium',      // small | medium | large (ANM.APP_SIZES)
+  appsLogo: 'original',    // icon colours: original (each app's own) | mono (black, or white on a dark look) | pink | theme | custom
   appsLogoColor: '#7c5cff', // for custom
   appsBadge: 'red',        // unread badge colour: red | theme | quiet (grey). What each app shows is its own `alert` (ANM.APP_ALERTS)
   appsSide: 'right',       // right | left

@@ -93,7 +93,7 @@ Settings → **YouTube** → **YouTube Focus** (on by default; also in the toolb
 
 ### Pinned apps
 
-Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles on the right (or left) edge of every page: click to jump to that tab, or open it if it isn't open. Faded means not open; a red badge shows unread counts the site puts in its tab title; a ring marks the one you're on.
+Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles on the right (or left) edge of every page: click to jump to that tab, or open it if it isn't open. A dot at the edge means it's open; a longer mark is the one you're on; a red badge shows unread counts the site puts in its tab title.
 
 - **Drag** the circles to move them along the edge or to the other side.
 - **⌘/Ctrl-click** or **middle-click** a circle opens an extra tab of that app.
@@ -101,7 +101,7 @@ Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles
 - **⌥1–⌥4** (Alt+1–4) jump to your first four apps (change at `chrome://extensions/shortcuts`).
 - The toolbar popup shows the same circles (useful on Chrome's own pages, where extensions can't draw) and can add the site you're on.
 - **Unread badges** can be a number, a dot or nothing, for each app, in red, your look's colour or a quiet grey. They stay steady while a site flashes its tab title (Messenger does), and clear when you look at the tab.
-- **Logos** are all drawn at the same size, from a sharp copy of the site's icon. They can keep their own colours or all be drawn in one: black & white, pink, matching the look, or a colour you pick. A white logo on a light bar turns black by itself.
+- **Icons** come in three designs: the site's own logo, **Flat** (the same solid circle for every app, no gradients) or **Minimal** (thin line symbols). Each works in the app's own colours, black & white, pink, your look's colour or one you pick. The bar comes in three sizes. Well-known sites have a built-in symbol; any other site's logo is flattened to match.
 - Optional: pin app tabs in Chrome's tab strip, open your apps when Chrome starts, slide the dock to the edge until you point at it, give it its own look.
 
 ### One tab per site
@@ -139,7 +139,7 @@ Settings → **Time**. Counts active time on the tab in front of you (a playing 
 | `tracking.js` | Time tracking and daily limits |
 | `shared/settings.js` | Settings and their defaults |
 | `shared/themes.js` | Themes (colours, mascots, messages) and the extra looks |
-| `shared/app-logos.js` | Logo colours for pinned apps |
+| `shared/app-logos.js` | Pinned apps' icons: designs, colours, sizes and the built-in symbols |
 | `shared/ambient.js` | The Seasons ad style |
 | `shared/reminder-screen.js` | The full-screen reminder clock and its looks |
 | `shared/youtube-cats.js` | YouTube categories, Focus search categories, excluded-channel matching |
