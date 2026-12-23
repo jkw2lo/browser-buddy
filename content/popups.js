@@ -51,14 +51,13 @@ ANM.Popups = {
     };
     // Pop-ups are almost always added near the top of the page (often straight onto <body>) or
     // shown by changing a class/style on such an element. Ignore the constant churn deeper down.
-    const html = document.documentElement;
-    const shallow = (n) => n === html || n === document.body || n.parentElement === document.body ||
+    const shallow = (n) => n === document.documentElement || n === document.body || n.parentElement === document.body ||
       (n.parentElement && n.parentElement.parentElement === document.body);
     new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === 'childList' ? [...r.addedNodes].some((n) => n.nodeType === 1) : shallow(r.target)) return schedule();
       }
-    }).observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'open', 'hidden'] });
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'open', 'hidden'] });
     // Safety net for overlays revealed some other way, and a check as soon as a background tab is shown.
     setInterval(run, 3000);
     document.addEventListener('visibilitychange', run);

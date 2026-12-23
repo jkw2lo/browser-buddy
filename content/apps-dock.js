@@ -89,6 +89,7 @@ ANM.AppsDock = {
       this.root = this.host.attachShadow({ mode: 'open' });
       this.root.innerHTML = `<style>${this.CSS}</style><nav class="dock" aria-label="Pinned apps"></nav>`;
       document.documentElement.appendChild(this.host);
+      ANM.keepOnPage(this.host);
       this.wireDrag(this.root.querySelector('.dock'));
     }
     if (this.dragging) return; // don't move it out from under the pointer
@@ -102,7 +103,8 @@ ANM.AppsDock = {
     this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
     this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
     const nav = this.root.querySelector('.dock');
-    const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, a.open, a.unread, a.here, a.elsewhere, (a.icon || '').length]));
+    const sig = JSON.stringify(apps.map((a) => [a.id, a.name, a.url, a.open, a.unread, a.here, a.elsewhere, (a.icon || '').length, (a.icon || '').slice(-24)])
+      .concat(ANM.AppLogos.tint(s, theme), ANM.isDarkTheme(theme)));
     if (sig === this.sig) return;
     this.sig = sig;
     nav.innerHTML = '';
@@ -116,12 +118,13 @@ ANM.AppsDock = {
       b.title = `${a.name}${unread}${status}${i < 4 ? `  ·  ⌥${i + 1}` : ''}\n⌘-click for a new tab · drag to move`;
       const letter = ANM.escapeHTML((a.name || '?').trim().charAt(0).toUpperCase());
       // The app's own kept icon (never one with an unread number on it), else Chrome's icon cache.
-      b.innerHTML = `<span class="face"><img alt="" src="${ANM.escapeHTML(a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url))}"><i class="letter">${letter}</i></span>`
+      b.innerHTML = `<span class="face"><img alt=""><i class="letter">${letter}</i></span>`
         + (a.unread ? `<b class="badge">${a.unread > 99 ? '99+' : a.unread}</b>` : '');
       const img = b.querySelector('img');
       // Chrome's icon cache answers sites it hasn't seen with a plain grey globe (16×16); use the letter then.
       img.addEventListener('load', () => { if (a.icon || img.naturalWidth > 16 || !this.hasRuntime()) b.classList.add('has-icon'); });
       img.addEventListener('error', () => img.remove());
+      ANM.AppLogos.paint(img, a.icon || ANM.builtInAppIcon(a.url) || this.icon(a.url), s, theme);
       b.addEventListener('click', (e) => {
         if (this.justDragged) { this.justDragged = false; return; }
         if (e.metaKey || e.ctrlKey || e.shiftKey) this.openNew(a);

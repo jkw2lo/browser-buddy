@@ -100,6 +100,7 @@ Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles
 - **Bring here**: when app tabs are spread across windows, a small button under the circles moves them all into the window you're in (no reload, still pinned).
 - **⌥1–⌥4** (Alt+1–4) jump to your first four apps (change at `chrome://extensions/shortcuts`).
 - The toolbar popup shows the same circles (useful on Chrome's own pages, where extensions can't draw) and can add the site you're on.
+- **Logos** can keep their own colours or all be drawn in one: black & white, pink, matching the look, or a colour you pick. A white logo on a light bar turns black by itself.
 - Optional: pin app tabs in Chrome's tab strip, open your apps when Chrome starts, slide the dock to the edge until you point at it, give it its own look.
 
 ### One tab per site
@@ -137,6 +138,7 @@ Settings → **Your time & YouTube**. Counts active time on the tab in front of 
 | `tracking.js` | Time tracking and daily limits |
 | `shared/settings.js` | Settings and their defaults |
 | `shared/themes.js` | Themes (colours, mascots, messages) and the extra looks |
+| `shared/app-logos.js` | Logo colours for pinned apps |
 | `shared/ambient.js` | The Seasons ad style |
 | `shared/reminder-screen.js` | The full-screen reminder clock and its looks |
 | `shared/youtube-cats.js` | YouTube categories, Focus search categories, excluded-channel matching |

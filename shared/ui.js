@@ -142,6 +142,7 @@ ANM.Dock = class {
   mount() {
     if (this.host.isConnected) return;
     (this.container || document.documentElement).appendChild(this.host);
+    if (!this.container && !this.kept) { this.kept = true; ANM.keepOnPage(this.host); }
   }
 
   toggle(force) {

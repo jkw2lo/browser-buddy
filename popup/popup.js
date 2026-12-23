@@ -57,7 +57,7 @@ async function renderApps() {
     b.setAttribute('aria-label', b.title);
     const img = document.createElement('img');
     img.alt = '';
-    img.src = s.icon || chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(a.url) + '&size=32';
+    ANM.AppLogos.paint(img, s.icon || chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(a.url) + '&size=32', settings, ANM.getTheme(settings.theme));
     b.appendChild(img);
     if (s.unread) { const badge = document.createElement('b'); badge.textContent = s.unread > 99 ? '99+' : s.unread; b.appendChild(badge); }
     const go = (fresh) => {

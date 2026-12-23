@@ -117,7 +117,7 @@ ANM.Ads = {
       }
       if (!added || timer) return;
       timer = setTimeout(() => { timer = null; run(); }, 400);
-    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }); // (document: <html> can be replaced)
   },
 
   scan() {

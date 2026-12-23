@@ -73,6 +73,7 @@
       "js": [
         "shared/settings.js",
         "shared/themes.js",
+        "shared/app-logos.js",
         "shared/ui.js",
         "shared/ambient.js",
         "shared/reminder-screen.js",
