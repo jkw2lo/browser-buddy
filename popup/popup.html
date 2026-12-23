@@ -12,63 +12,108 @@
       <h1>Browser Buddy</h1>
       <p id="status">Keeping things tidy</p>
     </div>
+    <button class="icon-btn" id="customize" title="All settings" aria-label="All settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+    </button>
     <label class="switch" title="Turn Browser Buddy on or off everywhere">
-      <input type="checkbox" id="enabled">
+      <input type="checkbox" id="enabled" aria-label="Browser Buddy on or off everywhere">
       <span class="track"><span class="thumb"></span></span>
     </label>
   </header>
 
   <nav class="apps-row" id="appsRow" aria-label="Your pinned apps" hidden></nav>
-  <button class="reload gather-apps" id="gatherApps" hidden>Bring my apps to this window</button>
+  <button class="pill" id="gatherApps" hidden>Bring my apps to this window</button>
 
-  <section class="card site">
-    <div class="site-row">
-      <div>
-        <div class="eyebrow">This site</div>
-        <div class="host" id="host">—</div>
-      </div>
-      <label class="switch small" title="Pause Browser Buddy on this site">
-        <input type="checkbox" id="siteOn">
+  <section class="site">
+    <label class="line">
+      <span class="what"><b id="host">—</b><small id="pageStats"></small></span>
+      <span class="switch small" title="Pause Browser Buddy on this site">
+        <input type="checkbox" id="siteOn" aria-label="Browser Buddy on this site">
         <span class="track"><span class="thumb"></span></span>
-      </label>
+      </span>
+    </label>
+    <button class="pill" id="reload" hidden>Reload page to apply</button>
+    <button class="text-btn" id="anotherTab" hidden>Open another tab of this site</button>
+  </section>
+
+  <div class="tabs" id="tabs" role="tablist" aria-label="Settings">
+    <button role="tab" id="tab-ads" aria-controls="p-ads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.6-7 9.5-4.1-1.9-7-5.2-7-9.5V6z"/><path d="M9 12l2.2 2.2L15 10"/></svg>Ads</button>
+    <button role="tab" id="tab-youtube" aria-controls="p-youtube"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3.5"/><path d="M10.5 9.5v5l4-2.5z"/></svg>YouTube</button>
+    <button role="tab" id="tab-apps" aria-controls="p-apps"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><circle cx="7.5" cy="16.5" r="3"/><circle cx="16.5" cy="16.5" r="3"/></svg>Apps</button>
+    <button role="tab" id="tab-time" aria-controls="p-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Time</button>
+    <button role="tab" id="tab-look" aria-controls="p-look"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 1.9-.9 1.5-1.9-.6-1.5.3-2.6 1.8-2.6h2a3.2 3.2 0 0 0 3.2-3.3C20.3 7.3 16.7 3.5 12 3.5z"/><circle cx="8" cy="11" r=".9"/><circle cx="11.5" cy="7.8" r=".9"/><circle cx="15.8" cy="9.5" r=".9"/></svg>Look</button>
+  </div>
+
+  <section class="panel" id="p-ads" role="tabpanel" aria-labelledby="tab-ads" hidden>
+    <h2 id="adStyleLabel">Where an ad was</h2>
+    <div class="chips" id="adStyle" role="radiogroup" aria-labelledby="adStyleLabel"></div>
+    <h2 id="popupModeLabel">Pop-ups</h2>
+    <div class="seg" id="popupMode" role="radiogroup" aria-labelledby="popupModeLabel"></div>
+    <h2 id="googleModeLabel">Google's sponsored results</h2>
+    <div class="seg" id="googleMode" role="radiogroup" aria-labelledby="googleModeLabel"></div>
+    <p class="note" id="lifetime" hidden></p>
+  </section>
+
+  <section class="panel" id="p-youtube" role="tabpanel" aria-labelledby="tab-youtube" hidden>
+    <div class="notice" id="ytPaused" hidden>
+      <span>YouTube is paused, so nothing here runs.</span>
+      <button class="pill" id="ytUnpause">Unpause</button>
     </div>
-    <button class="reload" id="reload" hidden>Reload page to apply</button>
-    <button class="reload another" id="anotherTab" hidden>Open another tab of this site</button>
-    <button class="reload another" id="addApp" hidden>＋ Add this site to my pinned apps</button>
+    <label class="line">
+      <span class="what"><b>YouTube Focus</b><small>A calm screen instead of the home page</small></span>
+      <span class="switch small"><input type="checkbox" id="ytFocusOn"><span class="track"><span class="thumb"></span></span></span>
+    </label>
+    <div class="group" id="focusOpts">
+      <div class="seg" id="ytFocusMode" role="radiogroup" aria-label="Focus opens on"></div>
+      <label class="line"><span class="what">Search for videos from</span><select id="ytFocusUploaded"></select></label>
+      <label class="line"><span class="what">Just the video, no comments</span><span class="switch small"><input type="checkbox" id="ytFocusCleanPlayer"><span class="track"><span class="thumb"></span></span></span></label>
+    </div>
+    <label class="line"><span class="what">Skip video ads</span><span class="switch small"><input type="checkbox" id="videoAds"><span class="track"><span class="thumb"></span></span></span></label>
+    <label class="line"><span class="what">Hide Shorts</span><span class="switch small"><input type="checkbox" id="ytHideShorts"><span class="track"><span class="thumb"></span></span></span></label>
+    <label class="line"><span class="what">Only recommend my categories</span><span class="switch small"><input type="checkbox" id="ytFilterOn"><span class="track"><span class="thumb"></span></span></span></label>
   </section>
 
-  <section class="card site focus-card">
-    <div class="site-row">
-      <div>
-        <div class="eyebrow">YouTube Focus</div>
-        <div class="host" id="focusLabel">Off</div>
-      </div>
-      <label class="switch small" title="Turn YouTube Focus on or off">
-        <input type="checkbox" id="ytFocusOn">
-        <span class="track"><span class="thumb"></span></span>
-      </label>
+  <section class="panel" id="p-apps" role="tabpanel" aria-labelledby="tab-apps" hidden>
+    <button class="pill" id="addApp" hidden></button>
+    <label class="line">
+      <span class="what"><b>Show on every page</b><small>The circles at the edge of the screen</small></span>
+      <span class="switch small"><input type="checkbox" id="appsOn"><span class="track"><span class="thumb"></span></span></span>
+    </label>
+    <div class="group" id="appsOpts">
+      <div class="line"><span class="what" id="appsSideLabel">Side</span><div class="seg fit" id="appsSide" role="radiogroup" aria-labelledby="appsSideLabel"></div></div>
+      <label class="line"><span class="what">Tuck away until I point at it</span><span class="switch small"><input type="checkbox" id="appsTuck"><span class="track"><span class="thumb"></span></span></span></label>
+      <h2 id="appsLogoLabel">Logos</h2>
+      <div class="chips" id="appsLogo" role="radiogroup" aria-labelledby="appsLogoLabel"></div>
+      <label class="line" id="logoColorRow" hidden><span class="what">Logo colour</span><input type="color" id="appsLogoColor"></label>
     </div>
   </section>
 
-  <section class="stats" id="stats">
-    <div class="stat"><b id="sAds">0</b><span>ads hidden</span></div>
-    <div class="stat"><b id="sPopups">0</b><span>pop-ups caught</span></div>
-    <div class="stat"><b id="sSponsored">0</b><span>sponsored moved</span></div>
-  </section>
-  <p class="lifetime" id="lifetime"></p>
-  <p class="next-reminder" id="nextReminder" hidden></p>
-  <button class="today-time" id="todayTime" hidden></button>
-
-  <section class="themes">
-    <div class="eyebrow">Theme</div>
-    <div class="swatches" id="swatches"></div>
+  <section class="panel" id="p-time" role="tabpanel" aria-labelledby="tab-time" hidden>
+    <button class="line today" id="todayTime" hidden><span class="what"><b id="todayText"></b></span><span class="go">See more</span></button>
+    <h2>Daily limits</h2>
+    <label class="line" id="siteLimitRow" hidden><span class="what" id="siteLimitName"></span><select id="siteLimit"></select></label>
+    <label class="line"><span class="what">All of YouTube</span><select id="youtubeLimit"></select></label>
+    <label class="line"><span class="what">Shorts</span><select id="shortsLimit"></select></label>
+    <h2>Reminders</h2>
+    <ul class="reminders" id="reminders"></ul>
+    <button class="text-btn" id="addReminder"></button>
   </section>
 
-  <button class="customize" id="customize">Customize everything →</button>
+  <section class="panel" id="p-look" role="tabpanel" aria-labelledby="tab-look" hidden>
+    <h2 id="themeLabel">Theme</h2>
+    <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="themeLabel"></div>
+    <h2>Give these their own look</h2>
+    <label class="line"><span class="what">Pinned apps</span><select id="appsTheme"></select></label>
+    <label class="line"><span class="what">YouTube Focus</span><select id="ytFocusTheme"></select></label>
+  </section>
+
+  <button class="more" id="more"></button>
 
   <script src="../shared/settings.js"></script>
   <script src="../shared/themes.js"></script>
   <script src="../shared/app-logos.js"></script>
+  <script src="../shared/youtube-cats.js"></script>
+  <script src="../shared/choices.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

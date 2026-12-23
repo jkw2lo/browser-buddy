@@ -571,9 +571,9 @@ ANM.YTFocus = {
 
   openSettings() {
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id) {
-      try { chrome.runtime.sendMessage({ type: 'openOptions' }).catch(() => {}); return; } catch (e) {}
+      try { chrome.runtime.sendMessage({ type: 'openOptions', page: 'youtube' }).catch(() => {}); return; } catch (e) {}
     }
-    window.open('../options/options.html', '_blank');
+    window.open('../options/options.html#youtube', '_blank');
   },
 
   /* ---------- cards ---------- */
