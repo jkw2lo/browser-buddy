@@ -21,6 +21,10 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
   }
 
   if (!paused) ANM.Ads.injectStyle(settings);
+  ANM.onPageRebuilt(() => {
+    document.documentElement.setAttribute('data-anm-popups', paused ? 'allow' : settings.popupMode);
+    if (!paused && !document.getElementById('anm-hide-style')) ANM.Ads.injectStyle(settings);
+  });
 
   const stats = { ads: 0, popups: 0, sponsored: 0 };
   const hasRuntime = typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id;

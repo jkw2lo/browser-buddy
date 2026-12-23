@@ -282,6 +282,10 @@
             <b class="fg-title">Look</b>
             <div class="focus-looks" id="appsLooks" role="radiogroup" aria-label="Pinned apps look"></div>
             <div class="snooze-row">
+              <span>Logos</span><div class="segmented seasons" id="appsLogos" role="radiogroup" aria-label="Logo colours"></div>
+              <input type="color" id="appsLogoColor" aria-label="Logo colour" hidden>
+            </div>
+            <div class="snooze-row">
               <span>Side</span><div class="segmented" id="appsSide" role="radiogroup" aria-label="Which side"></div>
               <label class="mini-toggle"><input type="checkbox" id="appsTuck"> Slide to the edge until I point at it</label>
               <button type="button" class="link-btn" id="appsResetPos" hidden>Put it back in the middle</button>
@@ -335,6 +339,7 @@
 
   <script src="../shared/settings.js"></script>
   <script src="../shared/themes.js"></script>
+  <script src="../shared/app-logos.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/ambient.js"></script>
   <script src="../shared/reminder-screen.js"></script>

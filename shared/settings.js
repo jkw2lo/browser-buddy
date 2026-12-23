@@ -22,6 +22,8 @@ ANM.DEFAULTS = {
     { id: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com/' }
   ],
   appsTheme: 'same',       // the dock's own look: same (as Browser Buddy) | clean | cleanDark | paper | any theme
+  appsLogo: 'original',    // logo colours: original | mono (black, or white on a dark look) | pink | theme | custom
+  appsLogoColor: '#7c5cff', // for custom
   appsSide: 'right',       // right | left
   appsY: null,             // where along the edge (0 = top, 1 = bottom) after you drag it; null = the middle
   appsTuck: false,         // slide the dock to the edge until you point at it
@@ -218,6 +220,38 @@ ANM.formatTime = function (date, clock = '12', seconds = false) {
   const ampm = h >= 12 ? 'PM' : 'AM';
   h = h % 12 || 12;
   return { time: `${h}:${mm}${ss}`, ampm };
+};
+
+// Some sites (ChatGPT, Greenhouse's job pages) rebuild the whole page as they load, <html> included,
+// which throws away anything we've added. onPageRebuilt runs `fn` whenever there's a new <html>.
+ANM.onPageRebuilt = function (fn) {
+  let html = document.documentElement;
+  new MutationObserver(() => {
+    if (!document.documentElement || document.documentElement === html) return;
+    html = document.documentElement;
+    fn();
+  }).observe(document, { childList: true });
+};
+
+// Puts `host` back on the page if the site removes it. Each time it waits longer (up to 5 seconds),
+// so a site that keeps removing it doesn't end up in a tug of war.
+ANM.keepOnPage = function (host) {
+  let wait = 50, timer = null;
+  const watch = () => {
+    seen.disconnect();
+    seen.observe(document, { childList: true });
+    if (document.documentElement) seen.observe(document.documentElement, { childList: true });
+  };
+  const seen = new MutationObserver(() => {
+    if (host.isConnected || timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (!host.isConnected && document.documentElement) document.documentElement.appendChild(host);
+      watch();
+    }, wait);
+    wait = Math.min(5000, wait * 2);
+  });
+  watch();
 };
 
 ANM.assetURL = function (path) {

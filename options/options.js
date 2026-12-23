@@ -575,8 +575,9 @@ function renderApps() {
   if (!list.length) ol.appendChild(el('li', { class: 'empty' }, 'No apps yet. Add one below.'));
   list.forEach((a, i) => {
     const li = el('li', { class: 'app-row' });
+    const logo = ANM.builtInAppIcon(a.url) || (appIcons[a.id] && appIcons[a.id].src) || favicon(a.url);
     li.innerHTML = `
-      <span class="app-ic">${ANM.builtInAppIcon(a.url) || (appIcons[a.id] && appIcons[a.id].src) || favicon(a.url) ? `<img alt="" src="${ANM.escapeHTML(ANM.builtInAppIcon(a.url) || (appIcons[a.id] && appIcons[a.id].src) || favicon(a.url))}">` : ''}<i>${ANM.escapeHTML((a.name || '?').charAt(0).toUpperCase())}</i></span>
+      <span class="app-ic">${logo ? '<img alt="">' : ''}<i>${ANM.escapeHTML((a.name || '?').charAt(0).toUpperCase())}</i></span>
       <input class="a-name" type="text" aria-label="Name" data-key="app:${i}:name">
       <input class="a-url" type="text" aria-label="Address" data-key="app:${i}:url">
       <span class="a-key">${i < 4 ? '⌥' + (i + 1) : ''}</span>
@@ -586,7 +587,10 @@ function renderApps() {
         <button type="button" class="c-x" title="Remove" aria-label="Remove ${ANM.escapeHTML(a.name)}">×</button>
       </span>`;
     const ic = li.querySelector('.app-ic img');
-    if (ic) ic.addEventListener('error', () => ic.remove());
+    if (ic) {
+      ic.addEventListener('error', () => ic.remove());
+      ANM.AppLogos.paint(ic, logo, settings, ANM.getTheme(settings.theme));
+    }
     const [name, url] = li.querySelectorAll('input');
     name.value = a.name || '';
     url.value = (a.url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -613,6 +617,15 @@ function renderApps() {
     b.addEventListener('click', () => save({ appsTheme: id }));
     looks.appendChild(b);
   }
+  const logos = $('appsLogos');
+  logos.innerHTML = '';
+  for (const { id, name } of ANM.LOGO_STYLES) {
+    const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String((settings.appsLogo || 'original') === id), 'data-key': 'appslogo:' + id }, ANM.escapeHTML(name));
+    b.addEventListener('click', () => save({ appsLogo: id }));
+    logos.appendChild(b);
+  }
+  $('appsLogoColor').hidden = settings.appsLogo !== 'custom';
+  $('appsLogoColor').value = settings.appsLogoColor;
   const side = $('appsSide');
   side.innerHTML = '';
   for (const id of ['left', 'right']) {
@@ -628,6 +641,7 @@ function renderApps() {
 
 function wireApps() {
   for (const id of ['appsOn', 'appsTuck', 'appsPin', 'appsOpenAtStartup']) $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
+  $('appsLogoColor').addEventListener('change', (e) => save({ appsLogoColor: e.target.value }));
   $('appsResetPos').addEventListener('click', () => save({ appsY: null }));
   $('appAdd').addEventListener('submit', (e) => {
     e.preventDefault();
