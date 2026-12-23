@@ -17,6 +17,9 @@ ANM.ICON_STYLES = [
   { id: 'minimal', name: 'Minimal' }
 ];
 
+// Minimal (icons or look) leaves out the dot that marks an app as open; the one you're on keeps its mark.
+ANM.hideOpenDots = (settings) => settings.appsStyle === 'minimal' || ANM.lookTheme(settings.appsTheme, settings) === ANM.THEMES.minimal;
+
 // (`short` is for the toolbar menu.)
 ANM.LOGO_STYLES = [
   { id: 'original', name: 'Own colours', short: 'Own' },

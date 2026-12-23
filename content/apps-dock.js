@@ -1,6 +1,6 @@
 // Pinned apps dock: a small stack of round site icons on the edge of every page. Click one to jump to
 // that site's tab (in whatever window it's in), or open it if it isn't open. A dot at the edge means
-// it's open, a longer mark is the one you're on, and a badge shows unread counts the site puts in its
+// it's open (not in Minimal), a longer mark is the one you're on, and a badge shows unread counts the site puts in its
 // tab title. The icons' design and colours are in shared/app-logos.js.
 // Drag it to move it up or down the edge, or across to the other side; it stays where you leave it.
 // ⌘/Ctrl-click or middle-click a circle opens an extra tab of that app. When some app tabs are in
@@ -102,7 +102,7 @@ ANM.AppsDock = {
     // --anm-unzoom undoes the page zoom: the dock is scaled by it, and so is its gap from the edge.
     // (top is a % of the window, which zoom doesn't change.)
     this.host.setAttribute('style', ANM.themeVars(theme) + `--anm-unzoom:${1 / (this.zoom || 1)};--s:${ANM.appSize(s)}px;` + (y !== null ? `top:${(y * 100).toFixed(2)}%;` : ''));
-    this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
+    this.host.className = [s.appsSide === 'left' ? 'left' : 'right', s.appsTuck ? 'tuck' : '', shared ? 'shared' : '', ANM.hideOpenDots(s) ? 'no-dots' : '', ANM.isDarkTheme(theme) ? 'dark' : ''].join(' ');
     const nav = this.root.querySelector('.dock');
     // Redrawn only when the apps or their logos change. Counts and which are open change often, and
     // redrawing for those made every logo flicker, so they're updated in place (paintState).
@@ -274,12 +274,12 @@ ANM.AppsDock = {
     .letter { width: 76%; height: 76%; border-radius: 50%; display: grid; place-items: center; background: var(--anm-soft);
       font: 700 calc(var(--s) * .4)/1 var(--anm-font); font-style: normal; color: var(--anm-ink); }
     .app.has-icon .letter { display: none; }
-    /* Open: a dot at the edge. Where you are: a longer mark. */
+    /* Open: a dot at the edge (not in Minimal). Where you are: a longer mark. */
     .app::after { content: ''; position: absolute; top: 50%; width: 3px; height: 3px; border-radius: 3px; background: var(--anm-muted);
       transform: translateY(-50%); opacity: 0; transition: height .2s ease, opacity .2s ease; }
     :host(.right) .app::after { right: calc(var(--pad) / -2 - 1.5px); }
     :host(.left) .app::after { left: calc(var(--pad) / -2 - 1.5px); }
-    .app.open::after { opacity: .75; }
+    :host(:not(.no-dots)) .app.open:not(.here)::after { opacity: .75; }
     .app.here::after { opacity: 1; height: 46%; background: var(--anm-accent); }
     .gather { all: unset; box-sizing: border-box; width: var(--s); height: calc(var(--s) * .8); padding-top: calc(var(--gap) * .8); display: grid; place-items: center; cursor: pointer;
       color: var(--anm-muted); border-top: 1px solid color-mix(in srgb, var(--anm-ink) 12%, transparent); }

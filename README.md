@@ -93,7 +93,7 @@ Settings → **YouTube** → **YouTube Focus** (on by default; also in the toolb
 
 ### Pinned apps
 
-Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles on the right (or left) edge of every page: click to jump to that tab, or open it if it isn't open. A dot at the edge means it's open; a longer mark is the one you're on; a red badge shows unread counts the site puts in its tab title.
+Settings → **Pinned apps** (starts with YouTube, Messenger, WhatsApp). Circles on the right (or left) edge of every page: click to jump to that tab, or open it if it isn't open. A dot at the edge means it's open (left out in Minimal); a longer mark is the one you're on; a red badge shows unread counts the site puts in its tab title.
 
 - **Drag** the circles to move them along the edge or to the other side.
 - **⌘/Ctrl-click** or **middle-click** a circle opens an extra tab of that app.
