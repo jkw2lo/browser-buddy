@@ -53,13 +53,14 @@ async function renderApps() {
     const here = tab && ANM.sitePatternMatches(ANM.parseSitePattern(a.url), tab.url || '');
     const b = document.createElement('button');
     b.className = 'app' + (s.open ? ' open' : '') + (here ? ' here' : '');
-    b.title = `${a.name}${s.unread ? `, ${s.unread} unread` : ''}${s.open ? '' : ' (opens it)'}${i < 4 ? '  ·  ⌥' + (i + 1) : ''}\n⌘-click for a new tab`;
+    const mark = ANM.appBadge(a.alert, s.unread);
+    b.title = `${a.name}${mark ? mark.label : ''}${s.open ? '' : ' (opens it)'}${i < 4 ? '  ·  ⌥' + (i + 1) : ''}\n⌘-click for a new tab`;
     b.setAttribute('aria-label', b.title);
     const img = document.createElement('img');
     img.alt = '';
     ANM.AppLogos.paint(img, s.icon || chrome.runtime.getURL('/_favicon/') + '?pageUrl=' + encodeURIComponent(a.url) + '&size=32', settings, ANM.getTheme(settings.theme));
     b.appendChild(img);
-    if (s.unread) { const badge = document.createElement('b'); badge.textContent = s.unread > 99 ? '99+' : s.unread; b.appendChild(badge); }
+    if (mark) { const badge = document.createElement('b'); badge.className = `${settings.appsBadge || 'red'}${mark.text ? '' : ' dot'}`; badge.textContent = mark.text; b.appendChild(badge); }
     const go = (fresh) => {
       chrome.runtime.sendMessage(fresh ? { type: 'oneTabOpen', url: a.url } : { type: 'appOpen', id: a.id, windowId: tab && tab.windowId }).catch(() => {});
       window.close();

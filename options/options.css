@@ -245,16 +245,17 @@ h2 { margin: 0; font-size: 18px; font-weight: 800; }
 .link-btn[hidden] { display: none; }
 .app-list { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
 .app-list .empty { color: var(--muted); font-size: 13px; }
-.app-row { display: grid; grid-template-columns: 34px minmax(90px, 1fr) minmax(140px, 2fr) 26px auto; gap: 6px; align-items: center; }
+.app-row { display: grid; grid-template-columns: 34px minmax(90px, 1fr) minmax(130px, 2fr) auto 26px auto; gap: 6px; align-items: center; }
 .app-ic { width: 34px; height: 34px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; }
 .app-ic { position: relative; overflow: hidden; }
-.app-ic img { width: 20px; height: 20px; position: relative; z-index: 1; }
+.app-ic img { width: 27px; height: 27px; position: relative; z-index: 1; }
 .app-ic i { position: absolute; font-style: normal; font-weight: 800; font-size: 14px; color: var(--muted); }
 .app-ic img + i { visibility: hidden; }
 .app-row input, .app-add input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--border);
   border-radius: 10px; padding: 7px 10px; min-width: 0; }
 .app-row input:focus, .app-add input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
 .app-row .a-name { font-weight: 650; }
+.app-row .a-alert { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 6px 4px; }
 .a-key { color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; }
 .app-add { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(140px, 2fr) auto; gap: 6px; margin-bottom: 4px; }
 .app-add button { border: 0; border-radius: 999px; padding: 8px 16px; background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; }
@@ -285,8 +286,8 @@ h2 { margin: 0; font-size: 18px; font-weight: 800; }
   .cat .c-emoji { grid-area: e; } .cat .c-name { grid-area: n; } .cat .c-q { grid-area: q; } .cat .c-recent { grid-area: r; } .cat .c-btns { grid-area: b; }
   .cat-add { grid-template-columns: 38px 1fr auto; grid-template-areas: "e n s" ". q r"; row-gap: 4px; }
   #catEmoji { grid-area: e; } #catName { grid-area: n; } #catQuery { grid-area: q; } .cat-add .mini-toggle { grid-area: r; } .cat-add button { grid-area: s; }
-  .app-row { grid-template-columns: 34px 1fr 26px auto; grid-template-areas: "i n k b" ". u u u"; row-gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
-  .app-row .app-ic { grid-area: i; } .app-row .a-name { grid-area: n; } .app-row .a-url { grid-area: u; } .app-row .a-key { grid-area: k; } .app-row .c-btns { grid-area: b; }
+  .app-row { grid-template-columns: 34px 1fr 26px auto; grid-template-areas: "i n k b" ". u u u" ". a a a"; row-gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .app-row .app-ic { grid-area: i; } .app-row .a-name { grid-area: n; } .app-row .a-url { grid-area: u; } .app-row .a-alert { grid-area: a; justify-self: start; } .app-row .a-key { grid-area: k; } .app-row .c-btns { grid-area: b; }
   .app-add { grid-template-columns: 1fr auto; } .app-add #appUrl { grid-column: 1; grid-row: 2; }
 }
 .one-tab-note { display: block; color: var(--muted); font-size: 13px; margin-top: 8px; }
