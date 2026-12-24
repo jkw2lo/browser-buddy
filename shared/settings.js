@@ -86,7 +86,8 @@ ANM.DEFAULTS = {
   ytOneTab: true,          // while Focus is on, opening YouTube in another tab switches to the YouTube tab you have
   ytFocusBarHide: 600,     // clean player: seconds before the top bar tucks away like a dock (0 = never)
   ytFocusEndReturn: true,  // while Focus is on, when a video ends: a 10-second ring, then back to Focus search
-  ytFocusCleanPlayer: true, // while Focus is on, video pages show just the player (no comments, description, Up next)
+  ytFocusCleanPlayer: true, // while Focus is on, video pages show just the player (no description, Up next; comments on request)
+  ytFocusComments: true,   // while Focus is on, comments can be opened beside a video (false = no comments anywhere on YouTube)
   ytFocusHideWatchRecs: true, // while Focus is on, hide "Up next" and end-of-video suggestions on video pages
   // Channels you never want suggested: [{ name, id, handle }]. Applies to Focus and to regular YouTube.
   ytExcludedChannels: []
