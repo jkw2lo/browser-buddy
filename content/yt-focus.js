@@ -118,6 +118,7 @@ ANM.YTFocus = {
   route(opts = {}) {
     const s = this.settings, html = document.documentElement;
     html.toggleAttribute('data-anm-focus-watch', !!(s.ytFocusOn && (s.ytFocusHideWatchRecs || s.ytFocusCleanPlayer)));
+    html.toggleAttribute('data-anm-no-comments', !!(s.ytFocusOn && !s.ytFocusComments));
     try { localStorage.setItem(this.HINT_KEY, s.ytFocusOn ? 'on' : 'off'); } catch (e) {}
     this.routePlayer();
     const page = s.ytFocusOn ? this.pageFor(location.pathname) : null;
@@ -143,6 +144,7 @@ ANM.YTFocus = {
     const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
     const on = want && watch && !this.fullPage && !fullscreen;
     const was = html.hasAttribute('data-anm-focus-player');
+    if (!s.ytFocusComments) this.commentsOpen = false;
     html.toggleAttribute('data-anm-focus-player', on);
     this.layoutComments(on);
     if (on) { html.style.setProperty('--anm-fp-bg', bg); html.style.setProperty('--anm-fp-ink', ink); this.whenPlayerReady(); }
@@ -326,7 +328,7 @@ ANM.YTFocus = {
     save.querySelector('.save-label').textContent = on ? 'Saved' : 'Save';
     save.title = on ? 'Remove from your saved videos' : 'Save to your YouTube Focus saved videos';
     const talk = r.querySelector('.talk');
-    talk.hidden = !this.commentsOpen && !this.hasComments();
+    talk.hidden = !this.settings.ytFocusComments || (!this.commentsOpen && !this.hasComments());
     talk.classList.toggle('on', !!this.commentsOpen);
     talk.setAttribute('aria-pressed', String(!!this.commentsOpen));
     talk.title = this.commentsOpen ? 'Hide the comments' : 'Show the comments beside the video';
@@ -1471,6 +1473,9 @@ ANM.YTFocus = {
         aspect-ratio: calc(var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9)); background: transparent !important;
         border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
       html[data-anm-focus-player] ytd-watch-flexy:is([theater], :not([is-two-columns_])):not([fullscreen]) #columns { min-height: 0 !important; padding: 0 !important; }
+      /* "Allow comments" off: none anywhere, "Full page" and Shorts included. */
+      html[data-anm-no-comments] ytd-comments,
+      html[data-anm-no-comments] ytd-engagement-panel-section-list-renderer[target-id*="comments-section"] { display: none !important; }
       /* Comments: YouTube's own section, set beside the video (under it in a narrow window). The rest of
          the page's details stay invisible: only #comments is made visible again. */
       html[data-anm-fp-comments] { --anm-fc-w: clamp(320px, 30vw, 440px); --anm-fp-side: calc(var(--anm-fc-w) + var(--anm-fc-gutter, 16px)); }

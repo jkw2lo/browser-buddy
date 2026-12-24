@@ -228,7 +228,7 @@ function renderLook() {
 
 /* ---------- drawing ---------- */
 
-const SWITCHES = ['ytFocusOn', 'ytFocusCleanPlayer', 'videoAds', 'ytHideShorts', 'ytFilterOn', 'appsOn', 'appsTuck'];
+const SWITCHES = ['ytFocusOn', 'ytFocusCleanPlayer', 'ytFocusComments', 'videoAds', 'ytHideShorts', 'ytFilterOn', 'appsOn', 'appsTuck'];
 
 function render() {
   const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
