@@ -7,22 +7,39 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.Popups = {
   // Text that suggests an overlay is promotional / naggy rather than part of the site.
-  NAG_TEXT: /subscribe|newsletter|sign up|sign in to (continue|read)|join (us|now|free)|cookie|consent|privacy (choices|settings)|we value your privacy|notifications|download (our|the) app|get the app|open in app|ad ?block|turn off|whitelist|allowlist|disable your|% off|discount|don.t miss|before you go|create (a )?(free )?account|register (now|for free)|limited time/i,
-  // Class/id/role hints that an element is a dialog or overlay.
+  NAG_TEXT: /subscribe|newsletter|sign up|sign in to (continue|read)|join (us|now|free)|cookie|consent|privacy (choices|settings)|we value your privacy|notifications|download (our|the) app|get the app|open in app|ad[\s-]?block|turn off|whitelist|allowlist|disable your|% off|discount|don.t miss|before you go|create (a )?(free )?account|register (now|for free)|limited time/i,
+  // Frames that hold a video player.
   VIDEO_FRAME: /youtube|vimeo|dailymotion|jwplayer|jwplatform|brightcove|connatix|primis|anyclip|aniview|vidazoo|ex\.co|player/i,
+  // Class/id/role hints that an element is a dialog or overlay.
   DIALOG_HINT: /modal|popup|pop-up|overlay|dialog|lightbox|interstitial|paywall|newsletter|subscribe|cookie|consent|gdpr|backdrop|takeover/i,
 
   // A box asking you to log in: has the words, and somewhere to do it.
   LOGIN_TEXT: /\b(log ?in|sign ?in|sign ?up|create (an |your )?(free )?account|register)\b/i,
   LOGIN_WAYS: /continue with (google|apple|facebook|email|phone|microsoft)|sign (in|up) with|forgot (your )?(password|username)/i,
   // Things you click that can fairly be answered with "log in first".
-  LOGIN_ASK: /log ?in|sign ?(in|up)|register|account|subscribe|\b(join|follow|vote|upvote|downvote|reply|save|award)\b/i,
+  LOGIN_ASK: /log ?in|sign ?(in|up)|register|account|subscribe|newsletter|\b(join|follow|vote|upvote|downvote|reply|save|award)\b/i,
 
-  lastUserInput: 0,
+  // "You're using an ad blocker": names one, and talks about you using it or turning it off.
+  WALL_NAMES: /\bad[\s-]?block|\b(allow|enable|whitelist|allowlist) (the |our )?ads\b/i,
+  WALL_ASKS: /\b(using|detected|noticed|disable|turn(ed)? (it |them )?off|pause|whitelist|allowlist|allow|enable|support(ing)?|keep reading|continue)\b/i,
+
+  // Things you click to get the log-in box itself.
+  LOGIN_CLICK: /^(log ?in|sign ?(in|up)|register)\b/i,
+
+  // Sign-up boxes loaded in a frame from somewhere else: their words can't be read from here, so go
+  // by the frame's address and name. Never one that takes a payment or checks you're human.
+  NAG_FRAME: /newsletter|subscri|sign-?up|paywall|consent|attn\.tv|attentive|bounce(x|exchange)|wunderkind|klaviyo|justuno|privy|optinmonster|listrak|sailthru|tinypass|piano\.io|poool|sp_message|wisepops|getsitecontrol|digioh|getadmiral|ad-?block/i,
+  KEEP_FRAME: /captcha|challenge|human|checkout|payment|paypal|stripe|3ds/i,
+  // Things that do something when clicked (a click anywhere else is just a click on the page).
+  CONTROL: 'a, button, input, select, textarea, label, summary, canvas, img, svg, video, iframe, [onclick], [contenteditable], [tabindex]:not([tabindex="-1"]), [role]:not([role="main"], [role="article"], [role="region"], [role="document"])',
+
+  lastUserInput: 0,           // when you last used something on the page…
+  lastIdleInput: 0,           // …or only scrolled with a key or clicked on plain text
   askedLogin: false,          // was the last thing you clicked a "Log in", "Join", "Upvote"…?
   lastHideAt: 0,
   handled: new WeakSet(),     // overlays we've already dealt with
   userAllowed: new WeakSet(), // overlays the user opened or brought back
+  wallText: '',               // words of the ad-block message we last hid, to catch it coming back
   hiddenNow: [],              // overlays currently hidden by us (for scroll unlocking)
   scrollFix: null,
 
@@ -30,11 +47,13 @@ ANM.Popups = {
     this.ctx = ctx;
     const markInput = (e) => {
       if (!e.isTrusted) return;
-      this.lastUserInput = Date.now();
+      this[this.isIdle(e) ? 'lastIdleInput' : 'lastUserInput'] = Date.now();
       this.noteClick(e.composedPath());
     };
     addEventListener('pointerdown', markInput, true);
     addEventListener('keydown', markInput, true);
+    // On the click itself, not the press before it: the box (or its backdrop) would land on the button.
+    addEventListener('click', (e) => { if (e.isTrusted && this.noteClick(e.composedPath())) this.releaseLogin(); }, true);
 
     // window.open calls cancelled by page-guard.js
     addEventListener('message', (e) => {
@@ -54,6 +73,7 @@ ANM.Popups = {
     const shallow = (n) => n === document.documentElement || n === document.body || n.parentElement === document.body ||
       (n.parentElement && n.parentElement.parentElement === document.body);
     new MutationObserver((records) => {
+      if (this.wallText) this.catchWall(records);
       for (const r of records) {
         if (r.type === 'childList' ? [...r.addedNodes].some((n) => n.nodeType === 1) : shallow(r.target)) return schedule();
       }
@@ -122,7 +142,66 @@ ANM.Popups = {
       const root = this.shadow(n);
       if (root) for (const k of root.children) if (this.visible(k) && !/^(style|script|link|slot)$/.test(k.localName)) t += '\n' + (k.innerText || '');
     }
+    for (const n of [el, ...nodes]) {
+      if (n.localName !== 'iframe' || t.length >= 3000) continue;
+      try { t += '\n' + (n.contentDocument.body.innerText || ''); } catch (e) {} // another site's frame
+    }
     return t.slice(0, 3000);
+  },
+
+  isAdWall(text) {
+    return text.length < 2500 && this.WALL_NAMES.test(text) && this.WALL_ASKS.test(text);
+  },
+
+  // "Powered by Admiral", the service behind many of these messages.
+  WALL_LINK: 'a[href*="getadmiral.com"]',
+
+  // Boxes with that link, however they're laid out: the outermost part that isn't the page itself.
+  linkedWalls() {
+    const out = [];
+    if (/(^|\.)getadmiral\.com$/.test(location.hostname)) return out;
+    for (const a of document.querySelectorAll(this.WALL_LINK)) {
+      let box = null, over = false;
+      for (let n = a; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+        if (n.matches('main, header, footer, article') || n.getElementsByTagName('*').length > 300 || n.querySelector('main, header, article')) break;
+        if (/fixed|absolute/.test(getComputedStyle(n).position)) over = true;
+        box = n;
+      }
+      if (box && over) out.push(box);
+    }
+    return out;
+  },
+
+  squash: (t) => t.replace(/\s+/g, ''),
+
+  // Some sites put their ad-block message straight back when it goes. Hide the copy before it's drawn.
+  catchWall(records) {
+    for (const rec of records) for (const n of rec.addedNodes) {
+      if (n.nodeType !== 1 || this.handled.has(n) || this.ours(n) || n.getElementsByTagName('*').length > 300) continue;
+      const t = n.textContent;
+      // The same words, or another ad-block message laid over the page.
+      if (this.squash(t) !== this.wallText && !(this.isAdWall(t) &&
+          [n, ...n.querySelectorAll('*')].slice(0, 10).some((k) => getComputedStyle(k).position === 'fixed'))) continue;
+      this.hiddenNow = this.hiddenNow.filter((el) => el.isConnected);
+      this.hide(n, 'adwall');
+      this.unlockScroll();
+    }
+  },
+
+  // Input that can't have been asking for a pop-up: scrolling with a key, or clicking on plain text.
+  isIdle(e) {
+    const path = e.composedPath().filter((n) => n.matches);
+    if (path.some((n) => n.matches(this.CONTROL))) return false;
+    if (e.type === 'keydown') return /^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/.test(e.key);
+    return e.button === 0 && !!path[0] && getComputedStyle(path[0]).cursor !== 'pointer';
+  },
+
+  isNagFrame(n) {
+    if (n.localName !== 'iframe') return false;
+    let src = n.src;
+    try { const u = new URL(n.src); src = u.hostname + u.pathname; } catch (e) {}
+    const about = `${src} ${n.id} ${n.className} ${n.name} ${n.title}`;
+    return this.NAG_FRAME.test(about) && !this.KEEP_FRAME.test(about);
   },
 
   noteClick(path) {
@@ -130,6 +209,15 @@ ANM.Popups = {
     // Short labels only, so a post titled "How do I join…" doesn't count.
     const label = hit ? (hit.getAttribute('aria-label') || hit.innerText || hit.value || '').trim() : '';
     this.askedLogin = !!hit && ((label.length <= 40 && this.LOGIN_ASK.test(label)) || /\/(login|register|signup)\b/.test(hit.href || ''));
+    return !!hit && label.length <= 40 && this.LOGIN_CLICK.test(label);
+  },
+
+  // You clicked "Log in": sites often reuse the very box that was hidden, so stop holding it back.
+  releaseLogin() {
+    const held = this.hiddenNow.filter((el) => el._anmKind === 'login' || el._anmKind === 'backdrop');
+    if (!held.some((el) => el._anmKind === 'login')) return;
+    held.forEach((el) => { el._anmModal = false; }); // the site opens its own dialog again
+    this.restore(held[0], held.slice(1));
   },
 
   isLoginWall(nodes, text) {
@@ -140,15 +228,28 @@ ANM.Popups = {
     return (document.body.innerText || '').length - text.length > 400;
   },
 
-  candidates() {
+  // Boxes fixed to the window, plus (in `floating`) ones laid over the page some other way.
+  candidates(floating) {
     const found = new Set();
     const vw = innerWidth, vh = innerHeight;
     const points = [[vw / 2, vh / 2], [vw / 2, vh - 12], [16, vh - 12], [vw - 16, vh - 12],
-      [vw - 40, vh / 2], [40, vh / 2], [vw / 2, vh / 4]];
+      [vw - 40, vh / 2], [40, vh / 2], [vw / 2, vh / 4], [vw - 60, vh - 60], [60, vh - 60]];
+    // The nearest fixed box around each element met so far (or null), so shared parents are checked once.
+    const known = new Map();
     for (const [x, y] of points) {
       for (const el of this.atPoint(x, y)) {
-        const fixed = this.fixedAncestor(el);
+        const path = [], over = [];
+        let fixed = null;
+        for (let n = el; n && n !== document.body && n !== document.documentElement; n = this.parent(n)) {
+          if (known.has(n)) { fixed = known.get(n); break; }
+          path.push(n);
+          const cs = getComputedStyle(n);
+          if (cs.position === 'fixed') { fixed = n; break; }
+          if (cs.position === 'absolute' && parseInt(cs.zIndex, 10) >= 10) over.push(n);
+        }
+        path.forEach((n) => known.set(n, fixed));
         if (fixed) found.add(fixed);
+        else over.forEach((n) => floating.add(n));
       }
     }
     if (document.body) {
@@ -159,15 +260,10 @@ ANM.Popups = {
     return found;
   },
 
-  fixedAncestor(el) {
-    for (let n = el; n && n !== document.body && n !== document.documentElement; n = this.parent(n)) {
-      if (getComputedStyle(n).position === 'fixed') return n;
-    }
-    return null;
-  },
-
-  classify(el) {
-    if (this.handled.has(el) || this.userAllowed.has(el)) return null;
+  // With wallOnly, the only thing it can be is an ad-block message.
+  classify(el, wallOnly) {
+    if (this.handled.has(el)) return null;
+    if (this.userAllowed.has(el)) wallOnly = true;
     if (document.fullscreenElement || this.ours(el)) return null;
     const cs = getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return null;
@@ -184,11 +280,16 @@ ANM.Popups = {
     if (nodes.length > 1500 || nodes.some((n) => n.matches('nav, [role="navigation"], main, [role="main"]'))) return null;
 
     const text = this.textOf(el, nodes);
+    if (ratio >= 0.01 && (this.isAdWall(text) || nodes.some((n) => n.matches(this.WALL_LINK)))) return 'adwall';
+    if (wallOnly) return null;
     const hints = (n) => `${n.localName.includes('-') || n.localName === 'dialog' ? n.localName : ''} ${n.id} ${typeof n.className === 'string' ? n.className : ''} ${n.getAttribute('role') || ''}` +
       (n.getAttribute('aria-modal') === 'true' ? ' dialog' : '');
     const hintSource = [el, ...nodes.filter((n) => n.matches('[class],[id],[role]')).slice(0, 12)].map(hints).join(' ');
     const looksLikeDialog = this.DIALOG_HINT.test(hintSource);
     const looksNaggy = this.NAG_TEXT.test(text);
+
+    if (ratio >= 0.02 && cs.pointerEvents !== 'none' && text.trim().length < 200 &&
+        [el, ...nodes].some((n) => this.isNagFrame(n) && n.offsetWidth * n.offsetHeight > area * 0.4)) return 'frame';
 
     // A big, (nearly) empty, see-through layer: the dimmed backdrop behind a modal.
     if (ratio > 0.85 && text.trim().length < 3 && !nodes.some((n) => n.matches('img, video, iframe, canvas, svg'))) {
@@ -197,7 +298,7 @@ ANM.Popups = {
       if (looksLikeDialog || (alpha > 0.05 && alpha < 0.98)) return 'backdrop';
       return null;
     }
-    if (ratio >= 0.05 && this.isLoginWall(nodes, text)) return 'login';
+    if (ratio >= 0.05 && (this.isLoginWall(nodes, text) || ANM.Reddit.isLogin(el, nodes))) return 'login';
     if (ratio >= 0.2) return looksLikeDialog || looksNaggy ? 'modal' : null;
     if (r.bottom >= vh - 4 && r.width >= vw * 0.5 && looksNaggy) return 'banner';
     if (ratio >= 0.02 && looksNaggy) return 'slidein';
@@ -213,29 +314,41 @@ ANM.Popups = {
   scan() {
     // Sites often re-apply their scroll lock a moment after showing the overlay.
     if (this.hiddenNow.length && Date.now() - this.lastHideAt < 8000) this.unlockScroll();
+    // …or put back the overlay itself, by resetting its style.
+    for (const el of this.hiddenNow) if (el.isConnected && getComputedStyle(el).display !== 'none') el.style.setProperty('display', 'none', 'important');
     // …or open it again: a hidden modal dialog would still block the whole page.
     this.hiddenNow.forEach((el) => this.closeDialog(el));
     const recentInput = Date.now() - this.lastUserInput < 1500;
+    const recentIdle = Date.now() - this.lastIdleInput < 1500;
     const batch = [];
-    for (const el of this.candidates()) {
-      const kind = this.classify(el);
+    const floating = new Set();
+    const fixed = this.candidates(floating);
+    this.linkedWalls().forEach((el) => floating.add(el));
+    for (const el of new Set([...fixed, ...floating])) {
+      if (batch.some((b) => b.el.contains(el))) continue; // goes with the box it's in
+      const kind = this.classify(el, !fixed.has(el));
       if (!kind) continue;
       // Overlays that show up right after a click are probably something you asked for.
       // A log-in box isn't, unless you clicked something like "Log in" or "Join".
-      if (recentInput && kind !== 'backdrop' && (kind !== 'login' || this.askedLogin)) { this.userAllowed.add(el); continue; }
+      // Nobody asks for an ad-block message.
+      if (recentInput && kind !== 'backdrop' && kind !== 'adwall' && (kind !== 'login' || this.askedLogin)) { this.userAllowed.add(el); continue; }
+      // After a scroll key or a click on plain text, only keep boxes that aren't pushing something.
+      if (recentIdle && kind === 'modal' && !this.NAG_TEXT.test(this.textOf(el, this.inside(el)))) { this.userAllowed.add(el); continue; }
       batch.push({ el, kind });
     }
     if (!batch.some((b) => b.kind !== 'backdrop')) return; // never hide a lone backdrop
 
     const backdrops = batch.filter((b) => b.kind === 'backdrop').map((b) => b.el);
-    backdrops.forEach((el) => this.hide(el));
+    const firmly = batch.some((b) => b.kind === 'adwall');
+    backdrops.forEach((el) => this.hide(el, 'backdrop', firmly));
     for (const { el, kind } of batch) {
       if (kind === 'backdrop') continue;
-      this.hide(el);
+      if (kind === 'adwall') this.wallText = this.squash(el.textContent);
+      this.hide(el, kind);
       this.ctx.bump('popups');
       if (this.ctx.settings.popupMode === 'dock') {
         this.ctx.dock().add({
-          kind: kind === 'video' ? 'Floating video' : kind === 'login' ? 'Log-in wall' : this.label(el),
+          kind: kind === 'video' ? 'Floating video' : kind === 'login' ? 'Log-in wall' : kind === 'adwall' ? 'Ad-block nag' : this.label(el),
           title: this.titleOf(el) || (kind === 'video' ? 'Auto-playing video in the corner' : ''),
           actions: [{ label: 'Show', primary: true, run: () => this.restore(el, backdrops) }]
         });
@@ -244,13 +357,25 @@ ANM.Popups = {
     this.unlockScroll();
   },
 
-  hide(el) {
+  // Ad-block messages watch for their style being changed and change it back. A style inside a shadow
+  // root of ours beats anything the page can set on the element, and its scripts can't reach in.
+  hideFirmly(el) {
+    try {
+      const root = el.attachShadow({ mode: 'closed' });
+      root.innerHTML = '<style>:host { display: none !important; }</style><slot></slot>';
+      el._anmFirm = root.firstChild;
+      return true;
+    } catch (e) { return false; } // not every kind of element can have one
+  },
+
+  hide(el, kind, firmly = kind === 'adwall') {
     this.handled.add(el);
+    el._anmKind = kind;
     this.lastHideAt = Date.now();
     el._anmPrevDisplay = [el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')];
     el.setAttribute('data-anm-docked', '');
     el.querySelectorAll('video').forEach((v) => v.pause());
-    el.style.setProperty('display', 'none', 'important');
+    if (!firmly || !this.hideFirmly(el)) el.style.setProperty('display', 'none', 'important');
     this.hiddenNow.push(el);
     this.closeDialog(el);
   },
@@ -263,7 +388,13 @@ ANM.Popups = {
   },
 
   restore(el, backdrops) {
+    if (el._anmKind === 'adwall') {
+      this.wallText = '';
+      // The site may have swapped in a new copy since: bring back that one.
+      if (!el.isConnected) el = this.hiddenNow.find((n) => n.isConnected && n._anmKind === 'adwall') || el;
+    }
     for (const n of [el, ...backdrops]) {
+      if (n._anmFirm) n._anmFirm.remove();
       const [value, priority] = n._anmPrevDisplay || ['', ''];
       if (value) n.style.setProperty('display', value, priority);
       else n.style.removeProperty('display');
@@ -279,13 +410,10 @@ ANM.Popups = {
   unlockScroll() {
     const html = document.documentElement, body = document.body;
     if (!body) return;
-    const fix = this.scrollFix || { overflow: false, fixedTop: null };
+    const fix = this.scrollFix || { fixedTop: null };
     for (const n of [html, body]) {
       const cs = getComputedStyle(n);
-      if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') {
-        n.style.setProperty('overflow', 'auto', 'important');
-        fix.overflow = true;
-      }
+      if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') n.style.setProperty('overflow', 'auto', 'important');
       if (cs.pointerEvents === 'none') n.style.setProperty('pointer-events', 'auto', 'important');
     }
     if (getComputedStyle(body).position === 'fixed') {
@@ -310,7 +438,7 @@ ANM.Popups = {
   label(el) {
     const t = (el.innerText || '').slice(0, 3000);
     if (/cookie|consent|gdpr|privacy/i.test(t)) return 'Cookie banner';
-    if (/ad ?block|whitelist|allowlist|disable your/i.test(t)) return 'Ad-block nag';
+    if (/ad[\s-]?block|whitelist|allowlist|disable your/i.test(t)) return 'Ad-block nag';
     if (/newsletter|subscribe|sign up|inbox/i.test(t)) return 'Newsletter pop-up';
     if (/notification/i.test(t)) return 'Notification prompt';
     if (/\bapp\b/i.test(t)) return 'App promo';
