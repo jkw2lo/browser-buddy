@@ -16,3 +16,38 @@
     return realOpen.apply(this, arguments);
   };
 })();
+
+// Admiral, a service many sites use to show "you're using an ad blocker" boxes. A small script in the
+// page sets up window.admiral and then loads the rest, so stop that script when it sets the name.
+// The site's own code gets a stand-in that does nothing, so calls to it don't break the page.
+(() => {
+  if (window !== window.top || 'admiral' in window) return;
+  // Off while the extension is paused here or pop-ups are allowed. main.js says so on <html>, and
+  // remembers it in localStorage for the next load, since this runs before settings are read.
+  const on = () => {
+    const mode = document.documentElement && document.documentElement.getAttribute('data-anm-popups');
+    if (mode) return mode !== 'allow';
+    try { return localStorage.getItem('anm-admiral') !== 'off'; } catch (e) { return true; }
+  };
+  // The starter script: written into the page, or loaded from another site. Not the site's own files,
+  // and not the page data that frameworks like Next.js write out as scripts.
+  const isStarter = (script) => {
+    if (!script) return false;
+    if (!script.src) return !/__next_f|__NEXT_DATA__|webpackChunk/.test(script.textContent);
+    try { return new URL(script.src).origin !== location.origin; } catch (e) { return false; }
+  };
+  const standIn = function () {};
+  let real, blocked = false;
+  try {
+    Object.defineProperty(window, 'admiral', {
+      configurable: false,
+      enumerable: false,
+      get() { return blocked ? standIn : real; },
+      set(value) {
+        if (!blocked && !on()) { real = value; return; }
+        blocked = true;
+        if (isStarter(document.currentScript)) throw new ReferenceError('admiral is not defined');
+      }
+    });
+  } catch (e) {}
+})();

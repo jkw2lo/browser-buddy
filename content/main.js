@@ -13,6 +13,11 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
   const paused = !settings.enabled || ANM.isPaused(settings, host);
   // Read by page-guard.js (in the page's world) to decide whether to cancel window.open.
   document.documentElement.setAttribute('data-anm-popups', paused ? 'allow' : settings.popupMode);
+  // Also for page-guard.js, which runs before settings are read: remember it for the next page load.
+  try {
+    if (paused || settings.popupMode === 'allow') localStorage.setItem('anm-admiral', 'off');
+    else localStorage.removeItem('anm-admiral');
+  } catch (e) {}
   // Read by yt-prune.js (also in the page's world); remembered so the next page load starts right.
   if (ANM.Video.isYouTube()) {
     const ytAds = paused || !settings.videoAds ? 'off' : 'on';
@@ -20,10 +25,14 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
     try { localStorage.setItem('anm-yt-ads', ytAds); } catch (e) {}
   }
 
+  const hidePopups = !paused && settings.popupMode !== 'allow';
+  const siteStyles = () => { if (hidePopups) { ANM.Reddit.injectStyle(); ANM.Sites.injectStyle(); } };
   if (!paused) ANM.Ads.injectStyle(settings);
+  siteStyles();
   ANM.onPageRebuilt(() => {
     document.documentElement.setAttribute('data-anm-popups', paused ? 'allow' : settings.popupMode);
     if (!paused && !document.getElementById('anm-hide-style')) ANM.Ads.injectStyle(settings);
+    siteStyles();
   });
 
   const stats = { ads: 0, popups: 0, sponsored: 0 };

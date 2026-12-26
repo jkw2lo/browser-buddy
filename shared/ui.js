@@ -216,7 +216,7 @@ ANM.Dock = class {
     void tab.offsetWidth;
     tab.classList.add('bounce');
     const toast = this.root.querySelector('.toast');
-    toast.textContent = `Caught a ${kind.toLowerCase()}`;
+    toast.textContent = `Caught ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind.toLowerCase()}`;
     toast.classList.add('show');
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
