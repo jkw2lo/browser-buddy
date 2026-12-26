@@ -8,8 +8,9 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 ANM.Popups = {
   // Text that suggests an overlay is promotional / naggy rather than part of the site.
   NAG_TEXT: /subscribe|newsletter|sign up|sign in to (continue|read)|join (us|now|free)|cookie|consent|privacy (choices|settings)|we value your privacy|notifications|download (our|the) app|get the app|open in app|ad[\s-]?block|turn off|whitelist|allowlist|disable your|% off|discount|don.t miss|before you go|create (a )?(free )?account|register (now|for free)|limited time/i,
-  // Class/id/role hints that an element is a dialog or overlay.
+  // Frames that hold a video player.
   VIDEO_FRAME: /youtube|vimeo|dailymotion|jwplayer|jwplatform|brightcove|connatix|primis|anyclip|aniview|vidazoo|ex\.co|player/i,
+  // Class/id/role hints that an element is a dialog or overlay.
   DIALOG_HINT: /modal|popup|pop-up|overlay|dialog|lightbox|interstitial|paywall|newsletter|subscribe|cookie|consent|gdpr|backdrop|takeover/i,
 
   // A box asking you to log in: has the words, and somewhere to do it.
@@ -22,6 +23,7 @@ ANM.Popups = {
   WALL_NAMES: /\bad[\s-]?block|\b(allow|enable|whitelist|allowlist) (the |our )?ads\b/i,
   WALL_ASKS: /\b(using|detected|noticed|disable|turn(ed)? (it |them )?off|pause|whitelist|allowlist|allow|enable|support(ing)?|keep reading|continue)\b/i,
 
+  // Things you click to get the log-in box itself.
   LOGIN_CLICK: /^(log ?in|sign ?(in|up)|register)\b/i,
 
   // Sign-up boxes loaded in a frame from somewhere else: their words can't be read from here, so go
@@ -232,14 +234,22 @@ ANM.Popups = {
     const vw = innerWidth, vh = innerHeight;
     const points = [[vw / 2, vh / 2], [vw / 2, vh - 12], [16, vh - 12], [vw - 16, vh - 12],
       [vw - 40, vh / 2], [40, vh / 2], [vw / 2, vh / 4], [vw - 60, vh - 60], [60, vh - 60]];
+    // The nearest fixed box around each element met so far (or null), so shared parents are checked once.
+    const known = new Map();
     for (const [x, y] of points) {
       for (const el of this.atPoint(x, y)) {
-        const fixed = this.fixedAncestor(el);
-        if (fixed) found.add(fixed);
-        else for (let n = el; n && n !== document.body; n = this.parent(n)) {
+        const path = [], over = [];
+        let fixed = null;
+        for (let n = el; n && n !== document.body && n !== document.documentElement; n = this.parent(n)) {
+          if (known.has(n)) { fixed = known.get(n); break; }
+          path.push(n);
           const cs = getComputedStyle(n);
-          if (cs.position === 'absolute' && parseInt(cs.zIndex, 10) >= 10) floating.add(n);
+          if (cs.position === 'fixed') { fixed = n; break; }
+          if (cs.position === 'absolute' && parseInt(cs.zIndex, 10) >= 10) over.push(n);
         }
+        path.forEach((n) => known.set(n, fixed));
+        if (fixed) found.add(fixed);
+        else over.forEach((n) => floating.add(n));
       }
     }
     if (document.body) {
@@ -248,13 +258,6 @@ ANM.Popups = {
       }
     }
     return found;
-  },
-
-  fixedAncestor(el) {
-    for (let n = el; n && n !== document.body && n !== document.documentElement; n = this.parent(n)) {
-      if (getComputedStyle(n).position === 'fixed') return n;
-    }
-    return null;
   },
 
   // With wallOnly, the only thing it can be is an ad-block message.
@@ -295,7 +298,7 @@ ANM.Popups = {
       if (looksLikeDialog || (alpha > 0.05 && alpha < 0.98)) return 'backdrop';
       return null;
     }
-    if (ratio >= 0.05 && (this.isLoginWall(nodes, text) || (ANM.Reddit && ANM.Reddit.isLogin(el, nodes)))) return 'login';
+    if (ratio >= 0.05 && (this.isLoginWall(nodes, text) || ANM.Reddit.isLogin(el, nodes))) return 'login';
     if (ratio >= 0.2) return looksLikeDialog || looksNaggy ? 'modal' : null;
     if (r.bottom >= vh - 4 && r.width >= vw * 0.5 && looksNaggy) return 'banner';
     if (ratio >= 0.02 && looksNaggy) return 'slidein';
@@ -407,13 +410,10 @@ ANM.Popups = {
   unlockScroll() {
     const html = document.documentElement, body = document.body;
     if (!body) return;
-    const fix = this.scrollFix || { overflow: false, fixedTop: null };
+    const fix = this.scrollFix || { fixedTop: null };
     for (const n of [html, body]) {
       const cs = getComputedStyle(n);
-      if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') {
-        n.style.setProperty('overflow', 'auto', 'important');
-        fix.overflow = true;
-      }
+      if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') n.style.setProperty('overflow', 'auto', 'important');
       if (cs.pointerEvents === 'none') n.style.setProperty('pointer-events', 'auto', 'important');
     }
     if (getComputedStyle(body).position === 'fixed') {
