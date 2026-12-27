@@ -459,6 +459,7 @@ function renderYTFocus() {
   $('ytFocusEndReturn').checked = settings.ytFocusEndReturn;
   fillSelect($('ytFocusBarHide'), [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [300, '5 minutes'], [600, '10 minutes'], [900, '15 minutes'], [0, 'Never']], settings.ytFocusBarHide);
   $('ytOneTab').checked = settings.ytOneTab;
+  $('ytFocusComments').checked = settings.ytFocusComments;
   $('ytFocusHideWatchRecs').checked = settings.ytFocusHideWatchRecs;
   $('ytHideRecsRow').hidden = settings.ytFocusCleanPlayer; // the clean player already hides them
 
@@ -717,6 +718,7 @@ function wireFocus() {
   $('ytFocusBarHide').addEventListener('change', (e) => save({ ytFocusBarHide: +e.target.value }));
   $('ytFocusOn').addEventListener('change', (e) => save({ ytFocusOn: e.target.checked }));
   $('ytFocusHideWatchRecs').addEventListener('change', (e) => save({ ytFocusHideWatchRecs: e.target.checked }));
+  $('ytFocusComments').addEventListener('change', (e) => save({ ytFocusComments: e.target.checked }));
   $('ytFocusCleanPlayer').addEventListener('change', (e) => save({ ytFocusCleanPlayer: e.target.checked }));
   $('ytFocusEndReturn').addEventListener('change', (e) => save({ ytFocusEndReturn: e.target.checked }));
   $('ytOneTab').addEventListener('change', (e) => save({ ytOneTab: e.target.checked }));
