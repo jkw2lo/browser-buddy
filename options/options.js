@@ -394,7 +394,16 @@ function lookSwatch(t) {
   return `<span class="look-sw" aria-hidden="true" style="background:${c.bg};border-color:${c.border}"><i style="background:${c.surface};border-color:${c.border}"></i><b style="background:${c.accent}"></b></span>`;
 }
 
-// Roulette's memory of what it has shown (chrome.storage.local, or localStorage on dev pages).
+// What YouTube Focus won't suggest again: roulette's past picks (ytRoulette.seen), and videos you've
+// watched or skipped (ytPast). In chrome.storage.local, or localStorage on dev pages.
+async function readPast() {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) return (await chrome.storage.local.get({ ytPast: [] })).ytPast || [];
+  try { return JSON.parse(localStorage.getItem('anm-ytPast') || '[]'); } catch (e) { return []; }
+}
+async function clearPast() {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) return chrome.storage.local.remove('ytPast');
+  localStorage.removeItem('anm-ytPast');
+}
 async function readRoulette() {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) return (await chrome.storage.local.get({ ytRoulette: {} })).ytRoulette || {};
   try { return JSON.parse(localStorage.getItem('anm-ytRoulette') || '{}'); } catch (e) { return {}; }
@@ -404,10 +413,10 @@ async function writeRoulette(st) {
   localStorage.setItem('anm-ytRoulette', JSON.stringify(st));
 }
 async function renderRouletteHistory() {
-  const n = ((await readRoulette()).seen || []).length;
+  const n = new Set([...((await readRoulette()).seen || []), ...await readPast()]).size;
   $('rouletteHistory').textContent = n
-    ? `Roulette has shown you ${n.toLocaleString()} ${n === 1 ? 'video' : 'videos'} and won't show ${n === 1 ? 'it' : 'them'} again.`
-    : "Roulette hasn't shown you anything yet. It never shows the same video twice.";
+    ? `${n.toLocaleString()} ${n === 1 ? "video you've" : "videos you've"} watched, skipped or been shown won't come up again in roulette or your categories.`
+    : "Videos you've watched, skipped or been shown won't come up again in roulette or your categories.";
   $('clearRouletteHistory').hidden = !n;
 }
 
@@ -731,6 +740,7 @@ function wireFocus() {
   $('clearRouletteHistory').addEventListener('click', async () => {
     const st = await readRoulette();
     await writeRoulette({ ...st, seen: (st.current || []).map((v) => v.id) }); // keep what's on screen
+    await clearPast();
     renderRouletteHistory();
   });
   wireCategories();

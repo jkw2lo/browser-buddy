@@ -20,6 +20,10 @@ ANM.YTFocus = {
   OPEN_KEY: 'anm-focus-open',      // sessionStorage: which tab to open on the way back (after a video ends)
   END_SECONDS: 10,
   SAVED_KEY: 'ytSaved',           // chrome.storage.local: your starred videos
+  PAST_KEY: 'ytPast',             // chrome.storage.local: ids of videos you've watched or skipped past
+  WATCHED_SECONDS: 30,            // played this long (or to the end) counts as watched
+  // YouTube's red "you've watched this" line on a thumbnail (its older and newer tiles).
+  WATCHED_MARK: 'ytd-thumbnail-overlay-resume-playback-renderer, yt-thumbnail-overlay-progress-bar-view-model, [class*="ThumbnailOverlayProgressBar"]',
   SEARCH_KEY: 'anm-focus-search', // sessionStorage: the last search, so Back from a video returns to it
   HINT_KEY: 'anm-yt-focus',       // localStorage: lets the next page load cover the home page right away
   PLAYER_HINT_KEY: 'anm-yt-focus-player', // …and lay out a video page as the clean player right away
@@ -88,14 +92,18 @@ ANM.YTFocus = {
     if (ANM.hasChromeStorage) {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area === 'local' && changes[this.SAVED_KEY]) { this.saved = changes[this.SAVED_KEY].newValue || []; this.refreshSaved(); }
+        if (area === 'local' && changes[this.PAST_KEY]) this.replaceWatched(changes[this.PAST_KEY].newValue || []);
       });
     }
+    // Back from a video to a page the browser kept as it was: swap out the pick you just watched.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) this.loadPast().then((ids) => this.replaceWatched(ids)); });
     this.route();
     window.addEventListener('yt-navigate-finish', () => this.route());
     window.addEventListener('popstate', () => setTimeout(() => this.route(), 0));
     // Autoplay moving on to the next video updates the page's data; keep the bar's title in step.
     window.addEventListener('yt-page-data-updated', () => { if (this.barShown) this.updateBar(); });
     this.watchEnds();
+    this.watchPlays();
     // Fullscreen is YouTube's own: the clean-player layout steps aside while it's on.
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.routePlayer());
     ANM.onSettingsChanged((next) => this.onSettings(next));
@@ -353,6 +361,77 @@ ANM.YTFocus = {
     this.settings = { ...this.settings, ytExcludedChannels: next };
     this.updateBar();
     await ANM.saveSettings({ ytExcludedChannels: next });
+  },
+
+  /* ---------- what you've already watched or skipped ---------- */
+
+  // One list of video ids: played for a while, marked as watched in YouTube's feed, or passed over with
+  // "Next". Roulette and the category chips leave these out; searches you type yourself don't.
+
+  async readLocal(key, fallback) {
+    if (ANM.hasChromeStorage) {
+      try { return (await chrome.storage.local.get({ [key]: fallback }))[key] || fallback; } catch (e) { return fallback; }
+    }
+    try { return JSON.parse(localStorage.getItem('anm-' + key) || 'null') || fallback; } catch (e) { return fallback; }
+  },
+
+  async writeLocal(key, value) {
+    if (ANM.hasChromeStorage) {
+      try { await chrome.storage.local.set({ [key]: value }); } catch (e) {}
+    } else {
+      try { localStorage.setItem('anm-' + key, JSON.stringify(value)); } catch (e) {}
+    }
+  },
+
+  // Reading a list, adding to it and writing it back, one YouTube tab at a time: otherwise two open
+  // tabs would each write their own copy and forget what the other one added.
+  oneAtATime(fn) {
+    return navigator.locks ? navigator.locks.request('anm-focus-memory', fn) : fn();
+  },
+
+  loadPast() {
+    return this.readLocal(this.PAST_KEY, []);
+  },
+
+  async addPast(ids) {
+    if (typeof chrome !== 'undefined' && chrome.extension && chrome.extension.inIncognitoContext) return;
+    await this.oneAtATime(async () => {
+      const past = await this.loadPast(), known = new Set(past);
+      const add = [...new Set(ids)].filter((id) => id && !known.has(id));
+      if (add.length) await this.writeLocal(this.PAST_KEY, [...past, ...add].slice(-5000));
+    });
+  },
+
+  // Everything not to suggest again: watched, skipped, or already shown by roulette (in any tab).
+  async pastIds() {
+    const [past, roulette] = await Promise.all([this.loadPast(), this.loadRoulette()]);
+    return new Set([...past, ...roulette.seen]);
+  },
+
+  // A video on a video page counts as watched after WATCHED_SECONDS of playing, or at its end.
+  watchPlays() {
+    let id = '', played = 0, last = 0, done = false;
+    const onPlay = (e) => {
+      if (!(e.target instanceof HTMLMediaElement) || !this.isWatchPage()) return;
+      const p = e.target.closest('#movie_player');
+      if (!p || p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) { last = 0; return; }
+      const now = Date.now(), v = new URLSearchParams(location.search).get('v') || '';
+      if (v !== id) { id = v; played = 0; last = 0; done = false; }
+      if (last && now - last < 2000) played += now - last; // (a longer gap was a pause)
+      last = now;
+      if (done || !id || (e.type !== 'ended' && played < this.WATCHED_SECONDS * 1000)) return;
+      done = true;
+      this.addPast([id]);
+    };
+    document.addEventListener('timeupdate', onPlay, true);
+    document.addEventListener('ended', onPlay, true);
+  },
+
+  // A roulette pick on screen that you've since watched makes way for a new one (no spin used).
+  replaceWatched(ids) {
+    if (!this.visible || this.mode !== 'roulette' || this.rouletteBusy || !this.roulette) return;
+    const past = new Set(ids);
+    if (this.roulette.current.some((v) => past.has(v.id))) this.refillRoulette();
   },
 
   /* ---------- back to Focus when a video ends ---------- */
@@ -887,7 +966,9 @@ ANM.YTFocus = {
     try {
       const page = await this.searchPage(query, null, ANM.focusUploaded(when).params);
       if (this.searchRun !== run) return;
-      this.search.results = page.videos;
+      const videos = await this.onlyNew(page.videos);
+      if (this.searchRun !== run) return;
+      this.search.results = videos;
       this.search.next = page.next;
       await this.fillSet(run);
     } catch (e) {
@@ -899,14 +980,24 @@ ANM.YTFocus = {
     this.renderSearch();
   },
 
+  // A category chip is for finding something new, so it leaves out what you've watched or skipped.
+  // A search you typed shows everything: you may be looking for a video you've already seen.
+  async onlyNew(videos) {
+    if (!this.search.chip) return videos;
+    const past = await this.pastIds();
+    return videos.filter((v) => !past.has(v.id));
+  },
+
   // Make sure there are enough results for the current set (fetching the next page if needed).
   async fillSet(run) {
     const need = (this.search.set + 1) * this.perSet();
+    const most = this.search.chip ? 8 : 3; // a chip may have to look past many you've already seen
     let tries = 0;
-    while (this.pool().length < need && this.search.next && tries++ < 3) {
+    while (this.pool().length < need && this.search.next && tries++ < most) {
       const page = await this.searchPage(this.search.query, this.search.next);
+      const videos = await this.onlyNew(page.videos);
       if (run && this.searchRun !== run) return;
-      this.search.results.push(...page.videos);
+      this.search.results.push(...videos);
       this.search.next = page.next;
     }
   },
@@ -921,6 +1012,8 @@ ANM.YTFocus = {
   async nextSet() {
     const max = Math.max(1, +this.settings.ytFocusMaxSets || 5);
     if (this.search.set + 1 >= max) return;
+    const from = this.search.set * this.perSet();
+    this.addPast(this.pool().slice(from, from + this.perSet()).map((v) => v.id)); // skipped
     // Already fetched (e.g. after going back a set): no loading needed.
     if (this.pool().length > (this.search.set + 1) * this.perSet()) {
       this.search.set++;
@@ -970,6 +1063,7 @@ ANM.YTFocus = {
     if (!shown.length) {
       const when = st.when && st.when !== 'any' ? ANM.focusUploaded(st.when).label.toLowerCase() : '';
       status.textContent = st.set ? "That's everything for this search."
+        : st.chip ? `Nothing new${when ? ` from ${when}` : ''} for “${st.query}”: videos you've watched or skipped are left out. Try ${when ? 'a longer time' : 'another category'}, or type your own search to see everything.`
         : when ? `Nothing from ${when} for “${st.query}”. Try a longer time or other words?` : `Nothing came up for “${st.query}”. Try other words?`;
     }
 
@@ -1150,13 +1244,7 @@ ANM.YTFocus = {
   },
 
   async loadRoulette() {
-    let st = null;
-    if (ANM.hasChromeStorage) {
-      try { st = (await chrome.storage.local.get({ [this.ROULETTE_KEY]: null }))[this.ROULETTE_KEY]; } catch (e) {}
-    } else {
-      try { st = JSON.parse(localStorage.getItem('anm-' + this.ROULETTE_KEY) || 'null'); } catch (e) {}
-    }
-    st = st || {};
+    const st = await this.readLocal(this.ROULETTE_KEY, {});
     const now = Date.now();
     return {
       spins: (st.spins || []).filter((t) => now - t < this.HOUR && t <= now),
@@ -1166,15 +1254,15 @@ ANM.YTFocus = {
     };
   },
 
-  async saveRoulette() {
-    const st = this.roulette;
-    // Every video roulette has shown, so it never shows one again (the last 3,000 is plenty).
-    const data = { spins: st.spins, current: st.current, seen: [...new Set(st.seen)].slice(-3000), source: st.source };
-    if (ANM.hasChromeStorage) {
-      try { await chrome.storage.local.set({ [this.ROULETTE_KEY]: data }); } catch (e) {}
-    } else {
-      try { localStorage.setItem('anm-' + this.ROULETTE_KEY, JSON.stringify(data)); } catch (e) {}
-    }
+  // `shown`: the new picks. They're added to what's stored by now (another tab may have spun too).
+  async saveRoulette(st, shown) {
+    await this.oneAtATime(async () => {
+      const stored = await this.loadRoulette();
+      st.spins = [...new Set([...stored.spins, ...st.spins])];
+      // Every video roulette has shown, so it never shows one again (the last 3,000 is plenty).
+      const seen = [...new Set([...stored.seen, ...shown.map((v) => v.id)])].slice(-3000);
+      await this.writeLocal(this.ROULETTE_KEY, { spins: st.spins, current: st.current, seen, source: st.source });
+    });
   },
 
   spinsLeft() {
@@ -1191,7 +1279,8 @@ ANM.YTFocus = {
     this.roulette = await this.loadRoulette();
     const n = this.count();
     const st = this.roulette;
-    st.current = st.current.filter((v) => !this.excluded(v) && !this.hiddenMix(v));
+    const past = new Set(await this.loadPast());
+    st.current = st.current.filter((v) => !past.has(v.id) && !this.excluded(v) && !this.hiddenMix(v));
     if (st.current.length > n) st.current = st.current.slice(0, n);
     this.renderRoulette();
     if (st.current.length < n) await this.refillRoulette();
@@ -1200,16 +1289,16 @@ ANM.YTFocus = {
 
   async refillRoulette() {
     const st = this.roulette, n = this.count();
-    st.current = st.current.filter((v) => !this.excluded(v) && !this.hiddenMix(v));
+    const past = new Set(await this.loadPast());
+    st.current = st.current.filter((v) => !past.has(v.id) && !this.excluded(v) && !this.hiddenMix(v));
     if (st.current.length >= n) { this.renderRoulette(); return; }
     const keep = st.current.length;
     this.rouletteBusy = true;
     this.renderRoulette(n - keep);
     const extra = await this.draw(n - keep, new Set(st.current.map((v) => v.id)));
     st.current = [...st.current, ...extra];
-    st.seen.push(...extra.map((v) => v.id));
     this.rouletteBusy = false;
-    await this.saveRoulette();
+    await this.saveRoulette(st, extra);
     this.renderRoulette(0, keep);
   },
 
@@ -1233,12 +1322,11 @@ ANM.YTFocus = {
     if (picks.length < n) this.rouletteNote = `Only ${picks.length} new ${picks.length === 1 ? 'video' : 'videos'} right now (roulette never repeats one).`;
     st.spins.push(Date.now());
     st.current = picks;
-    st.seen.push(...picks.map((v) => v.id));
-    await this.saveRoulette();
+    await this.saveRoulette(st, picks);
     this.renderRoulette();
   },
 
-  // Pick up to `n` videos at random that roulette has never shown you, skipping excluded channels,
+  // Pick up to `n` videos at random that you haven't watched, skipped or been shown by roulette, skipping excluded channels,
   // "never show" categories, Mixes and Shorts. It reads YouTube's home feed (loading more of it if
   // needed), then tops up from searches on your topics; if there still aren't `n` new videos you get
   // fewer picks, never a repeat.
@@ -1246,14 +1334,17 @@ ANM.YTFocus = {
     this.rouletteError = '';
     this.rouletteNote = '';
     const st = this.roulette, s = this.settings;
-    const seen = new Set([...st.seen, ...avoid]);
+    const seen = new Set([...await this.pastIds(), ...avoid]);
     const blockers = ANM.ytMatchers(s.ytBlockCategories || [], s.ytBlockWords);
-    const ok = (v) => v && v.id && !seen.has(v.id) && !this.excluded(v) && !this.hiddenMix(v) && !this.blockedBy(blockers, v);
+    const ok = (v) => v && v.id && !v.watched && !seen.has(v.id) && !this.excluded(v) && !this.hiddenMix(v) && !this.blockedBy(blockers, v);
     const fromFeed = new Map(), fromTopics = new Map();
     const take = (list, into) => { for (const v of list || []) if (ok(v) && !fromFeed.has(v.id) && !fromTopics.has(v.id)) into.set(v.id, v); };
     const want = n + 4; // a little extra to choose from
     if (s.ytRouletteSource !== 'topics') {
-      take(await this.feedPool((items) => items.filter(ok).length >= want), fromFeed);
+      const items = await this.feedPool((list) => list.filter(ok).length >= want);
+      take(items, fromFeed);
+      // Remember the ones YouTube marks as watched, so topic picks and category chips skip them too.
+      this.addPast(items.filter((v) => v.watched).map((v) => v.id));
     }
     if (fromFeed.size < n) {
       // The feed has nothing new left (or YouTube has no home feed for you): search your topics.
@@ -1297,6 +1388,7 @@ ANM.YTFocus = {
       for (const item of document.querySelectorAll(ANM.YouTube.HOME_ITEMS)) {
         const v = ANM.YouTube.readTile(item);
         if (!v || v.short) continue;
+        v.watched = !!item.querySelector(this.WATCHED_MARK);
         // An ordinary video linked as "then a radio mix of it": open just the video.
         if (!ANM.ytIsMix(v)) { v.href = ANM.ytWithoutRadio(v.href, v.id); v.list = ''; }
         out.push(v);
