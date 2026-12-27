@@ -127,7 +127,9 @@ Settings → **Time**. Counts active time on the tab in front of you (a playing 
 | `rules/ad-domains.json` | Blocks requests to known ad networks |
 | `content/ads.js` | Hides ad slots; leaves a themed spot (or nothing) behind |
 | `content/popups.js` | Detects overlays, tucks them into the dock, unlocks scrolling |
-| `content/page-guard.js` | Cancels `window.open` calls that weren't triggered by a click |
+| `content/reddit.js` | Reddit's log-in, sign-up and "get the app" prompts |
+| `content/sites.js` | Pop-ups and sticky bars hidden by name on particular sites (The Kitchn and its sister sites) |
+| `content/page-guard.js` | Cancels `window.open` calls that weren't triggered by a click, and stops Admiral's ad-blocker messages from starting |
 | `content/google.js` | Moves sponsored Google results below the real ones |
 | `content/yt-prune.js` | Strips the ad list from YouTube's player data before it plays |
 | `content/video.js` | Fast-forwards YouTube ads that still play; hides feed ads |

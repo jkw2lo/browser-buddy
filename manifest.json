@@ -80,6 +80,8 @@
         "shared/youtube-cats.js",
         "content/ads.js",
         "content/popups.js",
+        "content/reddit.js",
+        "content/sites.js",
         "content/google.js",
         "content/video.js",
         "content/reminders.js",
