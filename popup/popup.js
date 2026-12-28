@@ -152,6 +152,8 @@ function renderYouTube() {
   $('ytPaused').hidden = !ANM.isPaused(settings, 'youtube.com');
   $('focusOpts').hidden = !settings.ytFocusOn;
   radios('ytFocusMode', ANM.FOCUS_MODES, settings.ytFocusMode, (id) => save({ ytFocusMode: id }));
+  $('ytFocusMode').hidden = ['one', 'list'].includes(settings.ytStrict); // these open on their own screen
+  fill('ytStrict', ANM.STRICT_MODES.map((m) => [m.id, m.name]), settings.ytStrict);
   fill('ytFocusUploaded', ANM.FOCUS_UPLOADED.map((u) => [u.id, u.label]), ANM.focusUploaded(settings.ytFocusUploaded).id);
 }
 
@@ -224,6 +226,8 @@ function renderLook() {
   const looks = ANM.lookChoices(settings).map(([id, name]) => [id, id === 'same' ? 'Same as theme' : name]);
   fill('appsTheme', looks, settings.appsTheme || 'same');
   fill('ytFocusTheme', looks, settings.ytFocusTheme || 'same');
+  const cards = ANM.cardLook(settings).id;
+  fill('ytCards', [...Object.entries(ANM.CARD_LOOKS).map(([id, l]) => [id, l.name]), ...(cards === 'custom' ? [['custom', 'Your own']] : [])], cards);
 }
 
 /* ---------- drawing ---------- */
@@ -289,7 +293,8 @@ function wire() {
 
   for (const id of SWITCHES) $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
   $('videoAds').addEventListener('change', () => { if (ANM.isYouTubeHost(host)) showReload(); });
-  for (const id of ['ytFocusUploaded', 'appsTheme', 'ytFocusTheme', 'appsLogoColor']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
+  $('ytCards').addEventListener('change', (e) => { if (e.target.value !== 'custom') save({ ytCards: ANM.cardLookSettings(e.target.value) }); });
+  for (const id of ['ytFocusUploaded', 'ytStrict', 'appsTheme', 'ytFocusTheme', 'appsLogoColor']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
   for (const id of ['youtubeLimit', 'shortsLimit']) $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));
 
   $('enabled').addEventListener('change', (e) => { save({ enabled: e.target.checked }); showReload(); });

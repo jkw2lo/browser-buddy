@@ -73,6 +73,7 @@
       "js": [
         "shared/settings.js",
         "shared/themes.js",
+        "shared/video-cards.js",
         "shared/app-logos.js",
         "shared/ui.js",
         "shared/ambient.js",
@@ -86,6 +87,7 @@
         "content/video.js",
         "content/reminders.js",
         "content/youtube.js",
+        "content/yt-strict.js",
         "content/yt-focus.js",
         "content/tab-note.js",
         "content/apps-dock.js",

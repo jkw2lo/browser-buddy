@@ -19,6 +19,17 @@ ANM.Reddit = {
   // What Reddit's log-in box is made of, wherever it's drawn.
   LOGIN_PARTS: 'auth-flow-manager, auth-flow-modal, shreddit-signup-drawer, iframe[src*="reddit.com/login"], iframe[src*="reddit.com/account/"], iframe[src^="/login"], iframe[src^="/account/"]',
 
+  // Boxes that push something you didn't ask for: log in, get the app, notifications, Premium.
+  PROMPT: /\b(get|download|try|use|open|continue|view|see|better) (it |this |reddit |more )?(in |on |with )?(the |our )?(official )?(reddit )?app\b|scan (this|the) qr code|\blog ?in (to|or)\b|\bsign ?up\b|continue with (google|apple|email|phone)|(turn on|enable|allow|get) (push |desktop |browser )?notifications|(try|get|join) reddit premium/i,
+  // …unless what you clicked is about just that.
+  PROMPT_ASK: /\bapp\b|notif|premium|menu|settings|options|more|share|log ?in|sign ?(in|up)|\b(join|follow|vote|upvote|downvote|reply|save|award|create|chat)\b/i,
+
+  // Short, and nothing in it to write in or choose from (a menu can have "Log in" in it too).
+  isPrompt(el, nodes, text) {
+    return this.here() && text.length < 700 && this.PROMPT.test(text) &&
+      ![el, ...nodes].some((n) => n.matches('textarea, [contenteditable="true"], [role="menu"], [role="menuitem"], [role="listbox"], [role="textbox"], shreddit-post, shreddit-comment'));
+  },
+
   // Any Reddit page except the ones that are there for logging in.
   here() {
     return /(^|\.)reddit\.com$/.test(location.hostname) && !/^\/(login|register|account|password)\b/.test(location.pathname);

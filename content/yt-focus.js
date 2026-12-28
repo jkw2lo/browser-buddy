@@ -6,7 +6,10 @@
 //    button for new ones, and only so many spins an hour. The picks stay put across reloads, so
 //    reloading the page isn't a free spin.
 //  - Saved: videos you starred ☆, with "Play all" / "Shuffle" as a temporary YouTube playlist.
+//  - Watch later: two separate lists. "In Focus" is Browser Buddy's own (the clock button on any card or
+//    above a video), kept on this computer; "On YouTube" is your account's list, only ever read.
 //  - Every card has a small ⊘ to never see that channel again (here and on regular YouTube).
+// Extra focus (One thing, My list only, Timed session) is in yt-strict.js, mixed in at the end of this file.
 // It can have its own look (Settings → YouTube Focus → Look), separate from Browser Buddy's theme.
 // Video pages: by default a "clean player" (just the video on a calm page, with a slim Focus bar:
 // back, title, channel, ⊘; "Comments" opens YouTube's own comments beside the video). Otherwise "Up next" and end-of-video suggestions are hidden (optional).
@@ -20,6 +23,7 @@ ANM.YTFocus = {
   OPEN_KEY: 'anm-focus-open',      // sessionStorage: which tab to open on the way back (after a video ends)
   END_SECONDS: 10,
   SAVED_KEY: 'ytSaved',           // chrome.storage.local: your starred videos
+  LATER_KEY: 'ytLater',           // chrome.storage.local: Focus's own Watch later list
   PAST_KEY: 'ytPast',             // chrome.storage.local: ids of videos you've watched or skipped past
   WATCHED_SECONDS: 30,            // played this long (or to the end) counts as watched
   // YouTube's red "you've watched this" line on a thumbnail (its older and newer tiles).
@@ -54,6 +58,7 @@ ANM.YTFocus = {
       window.addEventListener(type, (e) => {
         if (this.host && e.target === this.host && this.visible) {
           e.stopImmediatePropagation();
+          this.holdKey(e, this.root);
           if (e.type === 'keydown' && e.key === 'Escape' && this.mode === 'search') this.clearSearch();
         }
         if (e.type === 'keydown' && e.key === 'Escape') this.escapeComments(e);
@@ -74,6 +79,7 @@ ANM.YTFocus = {
     if (ANM.DEV_FOCUS_PAGE) return ANM.DEV_FOCUS_PAGE === 'watch' ? null : ANM.DEV_FOCUS_PAGE; // dev/yt-focus-test.html
     if (path === '/' || path === '') return 'home';
     if (path === '/results') return 'results';
+    if (this.coversBrowsing(path)) return 'browse'; // only with Extra focus on
     return null;
   },
 
@@ -88,16 +94,20 @@ ANM.YTFocus = {
     this.search = this.restoreSearch();
     this.peek = false;
     this.saved = [];
+    this.mine = [];
+    this.readLocal(this.LATER_KEY, []).then((list) => { this.mine = list; this.refreshMine(); });
     this.loadSaved().then((list) => { this.saved = list; this.refreshSaved(); });
     if (ANM.hasChromeStorage) {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area === 'local' && changes[this.SAVED_KEY]) { this.saved = changes[this.SAVED_KEY].newValue || []; this.refreshSaved(); }
+        if (area === 'local' && changes[this.LATER_KEY]) { this.mine = changes[this.LATER_KEY].newValue || []; this.refreshMine(); }
         if (area === 'local' && changes[this.PAST_KEY]) this.replaceWatched(changes[this.PAST_KEY].newValue || []);
       });
     }
     // Back from a video to a page the browser kept as it was: swap out the pick you just watched.
     window.addEventListener('pageshow', (e) => { if (e.persisted) this.loadPast().then((ids) => this.replaceWatched(ids)); });
     this.route();
+    this.startStrict();
     window.addEventListener('yt-navigate-finish', () => this.route());
     window.addEventListener('popstate', () => setTimeout(() => this.route(), 0));
     // Autoplay moving on to the next video updates the page's data; keep the bar's title in step.
@@ -114,22 +124,31 @@ ANM.YTFocus = {
     this.settings = next;
     const looks = before.theme !== next.theme || before.ytFocusTheme !== next.ytFocusTheme;
     if (looks && this.root) this.applyTheme();
+    if (this.root) ANM.applyCardLook(this.wrap, next);
     if (looks && this.bar) this.applyBarTheme();
     if (this.bar && before.ytFocusBarHide !== next.ytFocusBarHide) { this.bar.classList.remove('open'); this.setTucked(false); this.startTuckTimer(); }
     if (this.root && JSON.stringify(ANM.focusChips(before)) !== JSON.stringify(ANM.focusChips(next))) this.renderChips();
     // "Uploaded" changed in settings (or another tab): the search on screen follows it.
     if (before.ytFocusUploaded !== next.ytFocusUploaded) this.applyWhen(ANM.focusUploaded(next.ytFocusUploaded).id);
-    if (before.ytFocusMode !== next.ytFocusMode) this.peek = false;
+    if (before.ytFocusMode !== next.ytFocusMode || before.ytStrict !== next.ytStrict) this.peek = false;
     this.route({ settingsChanged: true, before });
   },
 
   route(opts = {}) {
     const s = this.settings, html = document.documentElement;
-    html.toggleAttribute('data-anm-focus-watch', !!(s.ytFocusOn && (s.ytFocusHideWatchRecs || s.ytFocusCleanPlayer)));
+    html.toggleAttribute('data-anm-focus-watch', !!(s.ytFocusOn && (s.ytFocusHideWatchRecs || s.ytFocusCleanPlayer || this.strictKind())));
     html.toggleAttribute('data-anm-no-comments', !!(s.ytFocusOn && !s.ytFocusComments));
-    try { localStorage.setItem(this.HINT_KEY, s.ytFocusOn ? 'on' : 'off'); } catch (e) {}
+    try {
+      localStorage.setItem(this.HINT_KEY, s.ytFocusOn ? 'on' : 'off');
+      localStorage.setItem(this.STRICT_HINT_KEY, this.strictKind() ? 'on' : 'off');
+    } catch (e) {}
     this.routePlayer();
-    const page = s.ytFocusOn ? this.pageFor(location.pathname) : null;
+    if (this.strictKind() && !this.strict) return; // still reading where you left off; startStrict() comes back here
+    this.lastGate = this.strictGate();
+    let page = s.ytFocusOn ? this.pageFor(location.pathname) : null;
+    if (!page && this.lastGate && this.isWatchPage()) page = 'watch';
+    this.setCovering(!this.peek && (page === 'watch' || page === 'browse'));
+    this.paintStrict();
     if (!page) { this.hide(); return; }
     if (this.peek) { this.hide(true); return; }
     this.show(page, opts);
@@ -146,7 +165,8 @@ ANM.YTFocus = {
     if (!watch) this.fullPage = false; // "Full page" lasts until you leave video pages
     const video = watch ? new URLSearchParams(location.search).get('v') || '' : '';
     if (video !== this.commentsVideo) { this.commentsVideo = video; this.commentsOpen = false; } // each video starts calm
-    const want = !!(s.ytFocusOn && s.ytFocusCleanPlayer);
+    if (this.strictKind() && !this.peek) this.fullPage = false;
+    const want = !!(s.ytFocusOn && (s.ytFocusCleanPlayer || (this.strictKind() && !this.peek)));
     const theme = ANM.focusTheme(s), bg = theme.colors.bg, ink = theme.colors.muted;
     try { localStorage.setItem(this.PLAYER_HINT_KEY, JSON.stringify({ on: want, bg, ink })); } catch (e) {}
     const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
@@ -267,8 +287,10 @@ ANM.YTFocus = {
       const root = this.barRoot = this.bar.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>${this.BAR_CSS}</style>
         <div class="bar" role="banner">
-          <button type="button" class="back" title="Back to YouTube Focus"><span aria-hidden="true">←</span> Focus</button>
+          <button type="button" class="back" title="Back to YouTube Focus"><span class="back-arrow" aria-hidden="true">←</span> <span class="back-label">Focus</span></button>
           <div class="info"><div class="t"></div><div class="c"></div></div>
+          <span class="clock" hidden></span>
+          <button type="button" class="put" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 5.8V10l2.9 1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="put-label">Later</span></button>
           <button type="button" class="save" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="save-label">Save</span></button>
           <button type="button" class="nope" hidden></button>
           <button type="button" class="talk" aria-label="Comments" aria-pressed="false" title="Show the comments beside the video"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3.5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.5L6 16.8v-3.3H4.5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="talk-label">Comments</span></button>
@@ -282,6 +304,7 @@ ANM.YTFocus = {
       root.querySelector('.pill').addEventListener('click', () => { this.fullPage = false; this.routePlayer(); });
       root.querySelector('.nope').addEventListener('click', () => this.barExclude());
       root.querySelector('.save').addEventListener('click', () => { if (this.barVideo) this.toggleSave(this.barVideo); });
+      root.querySelector('.put').addEventListener('click', () => { if (this.barVideo) this.toggleMine(this.barVideo); });
       this.applyBarTheme();
       document.documentElement.appendChild(this.bar);
     }
@@ -322,19 +345,34 @@ ANM.YTFocus = {
     return { id, title, channel };
   },
 
+  // "12:34", from the player itself ('' while an ad plays, for live streams, or before it's known).
+  playerLength() {
+    const p = document.querySelector('#movie_player'), v = p && p.querySelector('video');
+    if (!v || !isFinite(v.duration) || !v.duration || p.classList.contains('ad-showing') || p.querySelector('.ytp-live')) return '';
+    return this.clockText(Math.floor(v.duration) * 1000);
+  },
+
   updateBar() {
     if (!this.barRoot) return;
     const r = this.barRoot, info = this.watchInfo();
     r.querySelector('.t').textContent = info.title;
     r.querySelector('.c').textContent = info.channel ? info.channel.name : '';
     this.barChannel = info.channel;
-    this.barVideo = info.id && info.title ? { id: info.id, href: '/watch?v=' + info.id, title: info.title, channel: info.channel, meta: '', length: '' } : null;
+    this.paintStrict();
+    this.barVideo = info.id && info.title ? { id: info.id, href: '/watch?v=' + info.id, title: info.title, channel: info.channel, meta: '', length: this.playerLength() } : null;
     const save = r.querySelector('.save'), on = !!(info.id && this.isSaved(info.id));
     save.hidden = !this.barVideo;
     save.classList.toggle('on', on);
     save.setAttribute('aria-pressed', String(on));
     save.querySelector('.save-label').textContent = on ? 'Saved' : 'Save';
     save.title = on ? 'Remove from your saved videos' : 'Save to your YouTube Focus saved videos';
+    const put = r.querySelector('.put'), later = !!(info.id && this.isMine(info.id));
+    put.hidden = !this.barVideo;
+    put.classList.toggle('on', later);
+    put.setAttribute('aria-pressed', String(later));
+    put.querySelector('.put-label').textContent = later ? 'Added' : 'Later';
+    put.title = later ? 'Remove from your Focus Watch later list' : 'Add to your Focus Watch later list';
+    put.setAttribute('aria-label', put.title);
     const talk = r.querySelector('.talk');
     talk.hidden = !this.settings.ytFocusComments || (!this.commentsOpen && !this.hasComments());
     talk.classList.toggle('on', !!this.commentsOpen);
@@ -419,6 +457,8 @@ ANM.YTFocus = {
       if (v !== id) { id = v; played = 0; last = 0; done = false; }
       if (last && now - last < 2000) played += now - last; // (a longer gap was a pause)
       last = now;
+      this.strictPlayed(id, played, e.type === 'ended');
+      if (e.type === 'ended') this.mineWatched(id);
       if (done || !id || (e.type !== 'ended' && played < this.WATCHED_SECONDS * 1000)) return;
       done = true;
       this.addPast([id]);
@@ -448,11 +488,12 @@ ANM.YTFocus = {
 
   onVideoEnded() {
     const s = this.settings;
-    if (!s.ytFocusOn || !s.ytFocusEndReturn || !this.isWatchPage() || this.endTimer) return;
+    const one = this.strictKind() === 'one' && !this.peek;
+    if (!s.ytFocusOn || !(s.ytFocusEndReturn || one) || !this.isWatchPage() || this.endTimer || this.covering) return;
     // The video itself ended (not an ad, which plays in the same <video>).
     const p = document.querySelector('#movie_player');
     if (!p || !p.classList.contains('ended-mode') || p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) return;
-    if (this.playlistContinues()) return;
+    if (!one && this.playlistContinues()) return;
     // Stop YouTube's own "Up next" countdown so it doesn't jump to another video meanwhile.
     const cancel = document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button');
     if (cancel) cancel.click();
@@ -485,7 +526,7 @@ ANM.YTFocus = {
             <b class="n"></b>
           </div>
           <p class="t" id="end-t">That's the end of the video</p>
-          <p class="d" id="end-d">Back to Focus search in <span class="secs"></span> s</p>
+          <p class="d" id="end-d"><span class="where"></span> in <span class="secs"></span> s</p>
           <div class="btns">
             <button type="button" class="now">Go now</button>
             <button type="button" class="stay">Stay here</button>
@@ -497,6 +538,10 @@ ANM.YTFocus = {
       document.documentElement.appendChild(this.endHost);
     }
     this.endHost.setAttribute('style', ANM.themeVars(ANM.focusTheme(this.settings)));
+    const kind = this.peek ? null : this.strictKind();
+    this.endRoot.querySelector('.t').textContent = kind === 'one' ? "That's what you came for" : "That's the end of the video";
+    this.endRoot.querySelector('.where').textContent = kind === 'one' ? 'Wrapping up' : kind === 'list' ? 'Back to your list' : 'Back to Focus search';
+    this.endRoot.querySelector('.now').textContent = kind === 'one' ? "I'm done" : 'Go now';
     const r = this.endRoot, total = this.END_SECONDS, endAt = Date.now() + total * 1000;
     // Restart the ring's animation from full.
     const prog = r.querySelector('.prog');
@@ -553,13 +598,21 @@ ANM.YTFocus = {
       const open = sessionStorage.getItem(this.OPEN_KEY);
       if (open) { sessionStorage.removeItem(this.OPEN_KEY); if (page === 'home') mode = open; }
     } catch (e) {}
+    mode = this.strictMode(mode);
     this.mode = mode;
     this.wrap.dataset.mode = mode;
     this.wrap.dataset.page = page;
     this.renderModeSwitch();
 
-    if (mode === 'saved') {
+    this.paintStrict();
+
+    if (mode === 'gate') {
+      this.renderGate();
+      this.paintStrict();
+    } else if (mode === 'saved') {
       this.renderSaved();
+    } else if (mode === 'later') {
+      this.openLater();
     } else if (mode === 'search') {
       const q = page === 'results' ? (new URLSearchParams(location.search).get('search_query') || '').trim() : '';
       if (q && q !== this.search.query) this.runSearch(q);
@@ -598,7 +651,7 @@ ANM.YTFocus = {
     if (this.host) return;
     this.host = document.createElement('anm-yt-focus');
     const root = this.root = this.host.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>${this.CSS}</style>
+    root.innerHTML = `<style>${this.CSS}${ANM.CARD_CSS}${this.STRICT_CSS}</style>
       <div class="wrap">
         <header class="top">
           <div class="brand"><span class="art"></span><b>YouTube Focus</b></div>
@@ -606,14 +659,16 @@ ANM.YTFocus = {
             <button type="button" role="radio" data-mode="search">🔎 Search</button>
             <button type="button" role="radio" data-mode="roulette">🎲 Roulette</button>
             <button type="button" role="radio" data-mode="saved">⭐ Saved</button>
+            <button type="button" role="radio" data-mode="later">🕒 Watch later</button>
           </div>
           <div class="links">
+            <span class="clock" hidden></span>
             <button type="button" class="link peek-btn" title="Show regular YouTube for now (the 🎯 Focus button brings this back)">Regular YouTube</button>
             <button type="button" class="link gear" title="Focus settings" aria-label="Focus settings">⚙︎</button>
           </div>
         </header>
 
-        <main>
+        <main>${this.STRICT_HTML}
           <section class="search" aria-label="Search">
             <h1 class="hello">What do you want to put on?</h1>
             <form class="bar" role="search">
@@ -643,9 +698,28 @@ ANM.YTFocus = {
           <section class="saved" aria-label="Saved videos">
             <h1 class="hello">Saved</h1>
             <p class="sub"></p>
+${this.FIT_HTML}
             <div class="saved-actions">
               <button type="button" class="btn solid play-all">▶ Play all</button>
               <button type="button" class="btn soft shuffle">🔀 Shuffle</button>
+            </div>
+            <div class="grid"></div>
+            <p class="status" role="status"></p>
+          </section>
+
+          <section class="later" aria-label="Watch later">
+            <h1 class="hello">Watch later</h1>
+            <div class="when src" role="radiogroup" aria-label="Which list">
+              <button type="button" role="radio" data-src="focus">In Focus</button>
+              <button type="button" role="radio" data-src="youtube">On YouTube</button>
+            </div>
+            <p class="sub"></p>
+${this.FIT_HTML}
+            <div class="saved-actions">
+              <button type="button" class="btn solid later-play">▶ Play all</button>
+              <button type="button" class="btn soft later-shuffle">🔀 Shuffle</button>
+              <button type="button" class="btn soft later-clear" hidden></button>
+              <a class="btn soft later-edit" href="/playlist?list=WL" title="Remove or reorder videos on YouTube's own page">Edit on YouTube</a>
             </div>
             <div class="grid"></div>
             <p class="status" role="status"></p>
@@ -656,10 +730,12 @@ ANM.YTFocus = {
       </div>
       <button type="button" class="back-pill" title="Back to YouTube Focus">🎯 Focus</button>`;
     this.wrap = root.querySelector('.wrap');
+    ANM.applyCardLook(this.wrap, this.settings);
     this.applyTheme();
 
     root.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => this.switchMode(b.dataset.mode)));
-    this.$('.peek-btn').addEventListener('click', () => { this.peek = true; this.hide(true); });
+    this.$('.peek-btn').addEventListener('click', () => { if (!this.strictKind()) { this.peek = true; this.hide(true); } });
+    this.wireStrict();
     this.$('.back-pill').addEventListener('click', () => { this.peek = false; this.route(); });
     this.$('.gear').addEventListener('click', () => this.openSettings());
     this.$('.clear').addEventListener('click', () => this.clearSearch());
@@ -674,6 +750,10 @@ ANM.YTFocus = {
     this.$('.undo').addEventListener('click', () => { const undo = this.toastUndo; this.hideToast(); if (undo) undo(); });
     this.$('.play-all').addEventListener('click', () => this.playSaved(false));
     this.$('.shuffle').addEventListener('click', () => this.playSaved(true));
+    this.root.querySelectorAll('.src button').forEach((b) => b.addEventListener('click', () => this.pickLaterSource(b.dataset.src)));
+    this.$('.later-clear').addEventListener('click', () => this.clearWatchedMine());
+    this.$('.later-play').addEventListener('click', () => this.playLater(false));
+    this.$('.later-shuffle').addEventListener('click', () => this.playLater(true));
     this.renderChips();
     this.renderWhen();
     // Let the Focus screen scroll on its own without scrolling YouTube's page underneath.
@@ -696,6 +776,13 @@ ANM.YTFocus = {
 
   async switchMode(mode) {
     if (mode === this.mode) return;
+    if (this.strictKind() === 'list') {
+      // Kept apart from the tab regular Focus opens on.
+      this.fitOrder = null;
+      this.writeStrict({ listTab: mode });
+      this.show(this.page);
+      return;
+    }
     if (mode !== 'search' && this.page === 'results') {
       // Roulette and Saved live on the home page (roulette draws from the home feed).
       await ANM.saveSettings({ ytFocusMode: mode });
@@ -726,7 +813,6 @@ ANM.YTFocus = {
     a.className = 'card';
     a.style.setProperty('--i', i);
     const ch = v.channel && (v.channel.name || v.channel.handle);
-    const by = [ch, v.meta].filter(Boolean).join(' · ');
     // Open just the video, not "the video, then an endless radio mix of it".
     v = { ...v, href: ANM.ytIsMix(v) ? v.href : ANM.ytWithoutRadio(v.href, v.id) };
     a.innerHTML = `
@@ -735,13 +821,14 @@ ANM.YTFocus = {
         ${v.length ? `<span class="len${/live/i.test(v.length) ? ' live' : ''}">${esc(v.length)}</span>` : ''}
       </a>
       <div class="acts">
+        <button type="button" class="put" data-id="${esc(v.id)}" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 5.8V10l2.9 1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="star" data-id="${esc(v.id)}" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
-        ${ch && !opts.saved ? `<button type="button" class="nope" title="Don't suggest ${esc(ch)} again" aria-label="Don't suggest videos from ${esc(ch)} again">
+        ${ch && !opts.saved && !opts.later ? `<button type="button" class="nope" title="Don't suggest ${esc(ch)} again" aria-label="Don't suggest videos from ${esc(ch)} again">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>` : ''}
       </div>
       <a class="title" href="${esc(v.href)}">${esc(v.title)}</a>
-      <div class="by">${esc(by)}</div>`;
+      <div class="by">${ch ? `<span class="ch">${esc(ch)}</span>` : ''}${v.meta ? `<span class="meta">${ch ? ' · ' : ''}${esc(v.meta)}</span>` : ''}</div>`;
     // Not every video has the wide HD thumbnail. YouTube answers a missing one with a grey 120×90
     // stand-in (or an error), so step down to the thumbnail YouTube gave us, then the standard one.
     const img = a.querySelector('img');
@@ -754,6 +841,9 @@ ANM.YTFocus = {
     const star = a.querySelector('.star');
     this.paintStar(star);
     star.addEventListener('click', () => this.toggleSave(v, opts.saved ? a : null));
+    const put = a.querySelector('.put');
+    this.paintPut(put);
+    put.addEventListener('click', () => this.toggleMine(v, opts.mine ? a : null));
     return a;
   },
 
@@ -929,6 +1019,7 @@ ANM.YTFocus = {
   },
 
   perSet() {
+    if (this.strictKind() === 'one') return 3;
     return Math.max(1, Math.min(8, +this.settings.ytFocusPerSet || 4));
   },
 
@@ -1056,7 +1147,8 @@ ANM.YTFocus = {
       return;
     }
     const pool = this.pool();
-    const start = st.set * n;
+    const one = this.strictKind() === 'one';
+    const start = one ? 0 : st.set * n;
     const shown = pool.slice(start, start + n);
     grid.innerHTML = '';
     shown.forEach((v, i) => grid.appendChild(this.card(v, i, false)));
@@ -1068,6 +1160,13 @@ ANM.YTFocus = {
     }
 
     if (!shown.length) return;
+    if (one) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = "Pick one. When it's over, you're done. Not it? Try different words.";
+      more.appendChild(note);
+      return;
+    }
     // ← Previous · Set 2 of 5 · Next →  (you can always go back; "next" stops at the set limit)
     const canNext = st.set + 1 < max && (pool.length > start + n || !!st.next);
     const known = st.next ? max : Math.min(max, Math.max(st.set + 1, Math.ceil(pool.length / n)));
@@ -1106,7 +1205,7 @@ ANM.YTFocus = {
   // search, your setting). Picking one saves it as your setting too, and reruns the search.
   renderWhen() {
     if (!this.root) return;
-    const box = this.$('.when');
+    const box = this.$('.search .when');
     const setting = ANM.focusUploaded(this.settings.ytFocusUploaded).id;
     const current = (this.search && this.search.query && this.search.when) || setting;
     box.innerHTML = '<span class="when-label" aria-hidden="true">Uploaded</span>';
@@ -1147,7 +1246,7 @@ ANM.YTFocus = {
 
   renderChips() {
     if (!this.root) return;
-    const box = this.$('.chips');
+    const box = this.$('.search .chips');
     const chips = ANM.focusChips(this.settings);
     box.innerHTML = '';
     box.hidden = !chips.length;
@@ -1220,21 +1319,242 @@ ANM.YTFocus = {
   renderSaved() {
     if (!this.root) return;
     const sec = this.$('.saved'), grid = sec.querySelector('.grid'), list = this.saved;
+    const { videos, none } = this.renderFit(sec, list, this.$('.play-all'), this.$('.shuffle'));
     grid.style.setProperty('--cols', 4);
     grid.innerHTML = '';
-    list.forEach((v, i) => grid.appendChild(this.card(v, Math.min(i, 8), false, { saved: true })));
+    videos.forEach((v, i) => grid.appendChild(this.card(v, Math.min(i, 8), false, { saved: true })));
     sec.querySelector('.sub').textContent = list.length
       ? `${list.length} ${list.length === 1 ? 'video' : 'videos'} you starred, newest first`
       : 'Videos you star ☆ land here, so the ones you love are one click away.';
-    sec.querySelector('.saved-actions').hidden = list.length < 2;
-    sec.querySelector('.status').textContent = list.length ? '' : 'Nothing saved yet. Tap the ☆ on any video in Search or Roulette, or on the bar above a video.';
+    sec.querySelector('.saved-actions').hidden = !list.length;
+    sec.querySelector('.status').textContent = none || list.length ? none : 'Nothing saved yet. Tap the ☆ on any video in Search or Roulette, or on the bar above a video.';
   },
 
   // A temporary YouTube playlist of your saved videos (up to 50), in order or shuffled.
   playSaved(shuffle) {
-    const ids = this.saved.map((v) => v.id);
+    if (shuffle && this.fitMinutes()) this.reshuffleFit(this.saved);
+    else this.playIds(this.lineUp(this.saved).videos.map((v) => v.id), shuffle);
+  },
+
+  playIds(ids, shuffle) {
     if (shuffle) this.shuffle(ids);
-    if (ids.length) location.href = '/watch_videos?video_ids=' + ids.slice(0, 50).map(encodeURIComponent).join(',');
+    if (ids.length === 1) location.href = '/watch?v=' + encodeURIComponent(ids[0]);
+    else if (ids.length) location.href = '/watch_videos?video_ids=' + ids.slice(0, 50).map(encodeURIComponent).join(',');
+  },
+
+  /* ---------- Watch later, in Focus (our own list) ---------- */
+
+  // focus (our own list) | youtube (your account's)
+  laterSource() {
+    return this.settings.ytLaterSource === 'youtube' ? 'youtube' : 'focus';
+  },
+
+  pickLaterSource(src) {
+    if (src === this.laterSource()) return;
+    this.fitOrder = null;
+    this.settings = { ...this.settings, ytLaterSource: src };
+    ANM.saveSettings({ ytLaterSource: src });
+    this.openLater();
+  },
+
+  isMine(id) {
+    return this.mine.some((x) => x.id === id);
+  },
+
+  paintPut(b) {
+    const on = this.isMine(b.dataset.id);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.title = on ? 'On your Focus Watch later list. Click to remove' : 'Watch later';
+    b.setAttribute('aria-label', on ? 'Remove from Watch later' : 'Watch later');
+  },
+
+  // Changes the stored list itself, one tab at a time, so two open tabs never undo each other.
+  async editMine(change) {
+    await this.oneAtATime(async () => {
+      this.mine = change(await this.readLocal(this.LATER_KEY, []));
+      await this.writeLocal(this.LATER_KEY, this.mine);
+    });
+  },
+
+  async toggleMine(v, cardEl) {
+    const at = this.mine.findIndex((x) => x.id === v.id);
+    if (at >= 0) {
+      const gone = this.mine[at];
+      if (cardEl) cardEl.classList.add('leaving');
+      await this.editMine((list) => list.filter((x) => x.id !== v.id));
+      if (this.root) {
+        this.showToast('Removed from Watch later.', async () => {
+          await this.editMine((list) => (list.some((x) => x.id === gone.id) ? list : [...list.slice(0, at), gone, ...list.slice(at)]));
+          this.refreshMine();
+        });
+      }
+    } else {
+      const { id, title, channel, meta, length, thumb } = v;
+      await this.editMine((list) => [{ id, href: '/watch?v=' + id, title, channel, meta, length, thumb, addedAt: Date.now() }, ...list.filter((x) => x.id !== id)]);
+      if (this.root && this.visible) this.showToast('Added to Watch later, in Focus.');
+    }
+    if (cardEl) await new Promise((r) => setTimeout(r, 200));
+    this.refreshMine();
+  },
+
+  // Played to the end: it stays on the list, marked, until you clear it.
+  async mineWatched(id) {
+    if (!this.mine.some((x) => x.id === id && !x.watched)) return;
+    await this.editMine((list) => list.map((x) => (x.id === id ? { ...x, watched: true } : x)));
+    this.refreshMine();
+  },
+
+  async clearWatchedMine() {
+    const before = this.mine;
+    await this.editMine((list) => list.filter((x) => !x.watched));
+    const n = before.length - this.mine.length;
+    this.showToast(`Cleared ${n} watched ${n === 1 ? 'video' : 'videos'}.`, async () => {
+      await this.editMine((list) => [...before, ...list.filter((x) => !before.some((y) => y.id === x.id))]);
+      this.refreshMine();
+    });
+    this.refreshMine();
+  },
+
+  // Clock buttons everywhere, the list and the player bar follow the list (also when another tab changes it).
+  refreshMine() {
+    if (this.root) {
+      this.root.querySelectorAll('.put[data-id]').forEach((b) => this.paintPut(b));
+      if (this.visible && this.mode === 'later' && this.laterSource() === 'focus') this.renderLater();
+    }
+    if (this.barShown) this.updateBar();
+  },
+
+  /* ---------- Watch later, on YouTube (your account's list) ---------- */
+
+  // Read again each time the tab is opened, at most once a minute; what's there stays up meanwhile.
+  async openLater() {
+    const st = this.later || (this.later = { videos: [], at: 0, busy: false, error: '', more: false });
+    if (this.laterSource() === 'focus' || st.busy || (st.at && Date.now() - st.at < 60e3)) { this.renderLater(); return; }
+    st.busy = true;
+    st.error = '';
+    this.renderLater();
+    try {
+      const { videos, more, signedOut } = this.parsePlaylist(await this.laterPage());
+      if (signedOut) {
+        st.videos = [];
+        st.error = 'Sign in to YouTube to see your Watch later list here.';
+      } else {
+        Object.assign(st, { videos, more, at: Date.now() });
+      }
+    } catch (e) {
+      st.error = "Couldn't load your Watch later list. Switch tabs here to try again, or use Edit on YouTube to open it there.";
+    }
+    st.busy = false;
+    this.renderLater();
+  },
+
+  // YouTube's playlist page, as you'd see it signed in. Only ever read, and only sent to YouTube.
+  async laterPage() {
+    const res = await fetch('/playlist?list=WL', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('YouTube playlist answered ' + res.status);
+    return res.text();
+  },
+
+  // The videos in a playlist page's data (up to its first 100), in the list's order. YouTube has two
+  // formats for them: lockupViewModel (newer) and playlistVideoRenderer.
+  parsePlaylist(html) {
+    if (/"LOGGED_IN":\s*false/.test(html)) return { videos: [], more: false, signedOut: true };
+    const m = html.match(/ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+    if (!m) throw new Error('No playlist data');
+    const data = JSON.parse(m[1]);
+    if (!data.contents) throw new Error('No playlist contents');
+    const videos = [], seen = new Set();
+    let more = false;
+    const walk = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (o.continuationItemRenderer || o.continuationItemViewModel) more = true;
+      const v = o.lockupViewModel ? this.fromLockup(o.lockupViewModel) : o.playlistVideoRenderer ? this.fromPlaylistRenderer(o.playlistVideoRenderer) : null;
+      if (v && !seen.has(v.id)) { seen.add(v.id); videos.push(v); }
+      if (o.lockupViewModel || o.playlistVideoRenderer) return; // nothing more to find inside a video
+      for (const k in o) walk(o[k]);
+    };
+    walk(data.contents);
+    // YouTube sends 100 at a time; "load more" marks on a shorter list belong to its menus.
+    return { videos, more: more && videos.length >= 90, signedOut: false };
+  },
+
+  fromPlaylistRenderer(r) {
+    if (r.isPlayable === false) return null; // deleted or private
+    const v = this.fromRenderer({ ...r, ownerText: r.shortBylineText });
+    if (v && !v.meta && r.videoInfo) v.meta = (r.videoInfo.runs || []).map((x) => x.text).join('').replace(/ • /g, ' · ');
+    return v;
+  },
+
+  fromLockup(l) {
+    if (!l.contentId || (l.contentType && l.contentType !== 'LOCKUP_CONTENT_TYPE_VIDEO')) return null;
+    const md = (l.metadata || {}).lockupMetadataViewModel || {};
+    const title = (md.title || {}).content || '';
+    if (!title) return null;
+    const rows = (((md.metadata || {}).contentMetadataViewModel || {}).metadataRows || [])
+      .map((row) => (row.metadataParts || []).map((p) => (p.text || {}).content || '').filter(Boolean)).filter((row) => row.length);
+    const thumb = (l.contentImage || {}).thumbnailViewModel || {};
+    let length = '';
+    for (const o of thumb.overlays || []) {
+      for (const b of (o.thumbnailBottomOverlayViewModel || {}).badges || []) length = length || (b.thumbnailBadgeViewModel || {}).text || '';
+    }
+    const name = rows.length ? rows[0][0] : '';
+    return {
+      id: l.contentId,
+      href: '/watch?v=' + l.contentId,
+      title,
+      length,
+      meta: rows.length ? [...rows[0].slice(1), ...rows.slice(1).flat()].join(' · ') : '',
+      thumb: ((((thumb.image || {}).sources) || []).slice(-1)[0] || {}).url || '',
+      channel: name ? { name, id: '', handle: '' } : null
+    };
+  },
+
+  renderLater() {
+    if (!this.root) return;
+    const own = this.laterSource() === 'focus';
+    const sec = this.$('.later'), grid = sec.querySelector('.grid');
+    const st = own ? { videos: this.mine, busy: false, error: '', more: false } : this.later, n = st.videos.length;
+    sec.querySelectorAll('.src button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.src === this.laterSource())));
+    this.$('.later-edit').hidden = own;
+    const seen = own ? st.videos.filter((v) => v.watched).length : 0, clear = this.$('.later-clear');
+    clear.hidden = !seen;
+    clear.textContent = `Clear watched (${seen})`;
+    const { videos, none } = this.renderFit(sec, this.laterToPlay(true), this.$('.later-play'), this.$('.later-shuffle'));
+    grid.style.setProperty('--cols', 4);
+    if (st.busy && !n) this.placeholders(grid, 4);
+    else {
+      grid.innerHTML = '';
+      videos.forEach((v, i) => {
+        const c = this.card(v.watched ? { ...v, length: '✓ Watched' } : v, Math.min(i, 8), false, { later: true, mine: own });
+        c.classList.toggle('seen', !!v.watched);
+        grid.appendChild(c);
+      });
+    }
+    sec.querySelector('.sub').textContent = own
+      ? (n ? `${n} ${n === 1 ? 'video' : 'videos'}, newest first. Kept in Focus, separate from YouTube` : 'A list just for Focus, separate from the one on YouTube.')
+      : !n ? 'The list you keep on YouTube, without the rest of YouTube.'
+      : st.more ? `The first ${n} videos on your YouTube list` : `${n} ${n === 1 ? 'video' : 'videos'} on your YouTube list`;
+    sec.querySelector('.status').textContent = st.error || none || (st.busy || n ? '' : own ? 'Nothing here yet. Tap the 🕒 on any video in Focus, or on the bar above a video.' : "Nothing here yet. Use YouTube's own Save → Watch later on any video.");
+  },
+
+  // The list on show. When playing or fitting a time, leaves out what you've watched (unless it's all watched).
+  laterToPlay(showing) {
+    if (this.laterSource() !== 'focus') return this.later.videos;
+    const fresh = this.mine.filter((v) => !v.watched);
+    return (showing && !this.fitMinutes()) || !fresh.length ? this.mine : fresh;
+  },
+
+  // YouTube's list in order: its real playlist. Shuffled, or our own list: a temporary one of up to 50.
+  playLater(shuffle) {
+    if (this.fitMinutes()) {
+      if (shuffle) this.reshuffleFit(this.laterToPlay());
+      else this.playIds(this.lineUp(this.laterToPlay()).videos.map((v) => v.id), false);
+      return;
+    }
+    const ids = this.laterToPlay().map((v) => v.id);
+    if (shuffle || this.laterSource() === 'focus') this.playIds(ids, shuffle);
+    else if (ids.length) location.href = `/watch?v=${encodeURIComponent(ids[0])}&list=WL`;
   },
 
   /* ---------- Roulette mode ---------- */
@@ -1627,7 +1947,7 @@ ANM.YTFocus = {
 
     main { padding-top: 8px; }
     section { display: none; }
-    .wrap[data-mode="search"] .search, .wrap[data-mode="roulette"] .roulette, .wrap[data-mode="saved"] .saved { display: block; }
+    .wrap[data-mode="search"] .search, .wrap[data-mode="roulette"] .roulette, .wrap[data-mode="saved"] .saved, .wrap[data-mode="later"] .later { display: block; }
     .art:empty { display: none; }
     .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; margin: 18px auto 0; }
     .chips[hidden] { display: none; }
@@ -1650,10 +1970,12 @@ ANM.YTFocus = {
       .when-label { display: none; }
       .when button { padding: 5px 9px; }
     }
-    .saved { padding-top: 28px; }
+    .saved, .later { padding-top: 28px; }
     .saved-actions { display: flex; justify-content: center; gap: 10px; margin: -6px 0 26px; }
     .saved-actions[hidden] { display: none; }
-    .saved .grid { margin-top: 0; }
+    .saved .grid, .later .grid { margin-top: 0; }
+    .saved-actions { flex-wrap: wrap; }
+    .saved-actions .btn[hidden] { display: none; }
     .btn.solid { background: var(--anm-accent); color: var(--anm-accent-ink); }
     .hello { margin: 0 0 18px; font: 800 clamp(26px, 3.4vw, 38px)/1.15 var(--anm-font); text-align: center; letter-spacing: -.01em; }
     .sub { margin: -8px 0 26px; text-align: center; color: var(--anm-muted); font-size: 15px; }
@@ -1697,27 +2019,22 @@ ANM.YTFocus = {
     .card.still { animation: none; }
     .card.leaving { transition: opacity .2s ease, transform .2s ease; opacity: 0; transform: scale(.94); }
     @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
-    .thumb { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: var(--anm-radius); overflow: hidden;
-      background: var(--anm-soft); box-shadow: 0 4px 16px rgba(0,0,0,.08); }
-    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
-    .card:hover .thumb img { transform: scale(1.03); }
-    .len { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(0,0,0,.78);
-      color: #fff; font: 650 12px/1.4 system-ui, sans-serif; }
-    .len.live { background: #e02d2d; }
-    .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px;
-      color: var(--anm-ink); text-decoration: none; font: 700 15px/1.35 var(--anm-font); }
-    .title:hover { text-decoration: underline; text-decoration-color: var(--anm-accent); text-underline-offset: 3px; }
-    .title:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; border-radius: 4px; }
-    .by { margin-top: 4px; color: var(--anm-muted); font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .grid.solo .title { font-size: 19px; }
-    .acts { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
-    .nope, .star { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%;
+    .acts { position: absolute; z-index: 1; top: calc(8px + var(--card-pad, 0px)); right: calc(8px + var(--card-pad, 0px)); display: flex; gap: 6px; }
+    .nope, .star, .put { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%;
       display: grid; place-items: center; background: rgba(20,20,20,.55); color: #fff; opacity: .7;
       transition: opacity .15s ease, background .15s ease, transform .15s ease; backdrop-filter: blur(4px); }
-    .nope svg, .star svg { width: 17px; height: 17px; }
+    .nope svg, .star svg, .put svg { width: 17px; height: 17px; }
     .star svg { fill: none; }
-    .card:hover .nope, .nope:focus-visible, .card:hover .star, .star:focus-visible, .star.on { opacity: 1; }
-    .star:hover { background: rgba(20,20,20,.75); transform: scale(1.08); }
+    .card:hover .nope, .nope:focus-visible, .card:hover .star, .star:focus-visible, .star.on, .card:hover .put, .put:focus-visible, .put.on { opacity: 1; }
+    .star:hover, .put:hover { background: rgba(20,20,20,.75); transform: scale(1.08); }
+    /* On the list: a filled blue clock, the way a saved star fills in gold. */
+    .put.on { color: #5cc4ff; }
+    .put.on svg circle { fill: currentColor; }
+    .put.on svg path { stroke: #10222e; }
+    .put:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
+    .card.seen .thumb img { opacity: .45; }
+    .later .when { margin: -6px auto 16px; }
+    .later .sub { margin-top: 0; }
     .star.on { color: #ffc531; }
     .star.on svg { fill: currentColor; }
     .star:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
@@ -1832,18 +2149,23 @@ ANM.YTFocus = {
     .nope:hover { color: #fff; background: #d93f5e; border-color: #d93f5e; }
     .nope.done { width: auto; height: auto; padding: 8px 14px; border-radius: 999px; font: 650 13px/1 var(--anm-font); color: var(--anm-ink); background: var(--anm-soft); }
     .nope.done:hover { color: var(--anm-ink); background: var(--anm-soft); border-color: var(--anm-accent); }
-    .nope[hidden], .save[hidden], .talk[hidden] { display: none; }
-    .save, .talk { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 11px; border-radius: 999px; color: var(--anm-ink);
+    .nope[hidden], .save[hidden], .put[hidden], .talk[hidden] { display: none; }
+    .save, .put, .talk { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 11px; border-radius: 999px; color: var(--anm-ink);
       border: 1.5px solid var(--anm-border); background: var(--anm-surface); font: 650 13px/1 var(--anm-font); }
-    .save svg, .talk svg { width: 17px; height: 17px; fill: none; }
-    .save:hover, .talk:hover { border-color: var(--anm-accent); }
+    .save svg, .put svg, .talk svg { width: 17px; height: 17px; fill: none; }
+    .save:hover, .put:hover, .talk:hover { border-color: var(--anm-accent); }
+    .put.on svg circle { fill: #5cc4ff; stroke: #1c8fd1; }
+    .put.on svg path { stroke: #10222e; }
     .talk.on { background: var(--anm-soft); border-color: var(--anm-accent); }
     .save.on svg { fill: #ffc531; color: #e0a800; }
+    .clock { flex: none; padding: 8px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 13px/1 var(--anm-font); font-variant-numeric: tabular-nums; }
+    .clock[hidden], .full[hidden] { display: none; }
     .full { flex: none; padding: 8px 12px; border-radius: 999px; font: 600 13px/1 var(--anm-font); color: var(--anm-muted); }
     .full:hover { background: var(--anm-soft); color: var(--anm-ink); }
     .pill { padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font);
       box-shadow: 0 6px 20px rgba(0,0,0,.2); }
-    @media (max-width: 560px) { .bar { padding: 0 12px; gap: 8px; } .full, .talk-label { display: none; } .talk { padding: 8px 10px; } }`
+    @media (max-width: 560px) { .bar { padding: 0 12px; gap: 8px; } .full, .talk-label, .put-label { display: none; } .talk, .put { padding: 8px 10px; } }`
 };
 
+Object.assign(ANM.YTFocus, ANM.YTStrict);
 ANM.YTFocus.early();

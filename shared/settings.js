@@ -70,8 +70,12 @@ ANM.DEFAULTS = {
 
   // YouTube Focus: youtube.com's home page (and search results) become a calm screen instead.
   ytFocusOn: true,
-  ytFocusMode: 'search',   // search (a plain search bar, a few results at a time) | roulette (a few random picks) | saved (your starred videos)
+  ytFocusMode: 'search',   // search (a plain search bar, a few results at a time) | roulette (a few random picks) | saved (your starred videos) | later (Watch later)
+  ytLaterSource: 'focus',  // the Watch later tab shows: focus (our own list, chrome.storage.local ytLater) | youtube (your account's list)
+  ytStrict: 'off',         // Extra focus: off | one (one video, then a rest) | list (only Watch later and Saved) | timed (videos only inside a session)
+  ytStrictRest: 30,        // One thing: minutes YouTube rests once you're done
   ytFocusTheme: 'same',    // same (as Browser Buddy) | a Focus-only look (clean, cleanDark, paper) | any Browser Buddy theme
+  ytCards: null,           // how videos look on the Focus screen: { corners, frame, shape, font, size, info } (shared/video-cards.js); null = Classic
   // Search categories (chips under the search bar), in order: [{ id, emoji, label, q, recent }].
   // null until first edited; until then they come from the two older settings below.
   ytFocusCategories: null,

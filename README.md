@@ -5,13 +5,14 @@ A Chrome extension for a calmer, tidier web. It hides ads and pop-ups, keeps You
 ## What it does
 
 - **Ads, hidden.** Known ad networks are blocked before they load; leftover ad slots become a quiet note, a soft blank, or vanish. Optional **Seasons** style: each hidden ad sends a few petals, leaves or snowflakes drifting down.
-- **Pop-ups, tucked away.** Newsletter boxes, cookie banners, log-in walls and ad-blocker nags slide into a small side dock instead of covering the page (or are blocked outright).
+- **Pop-ups, tucked away.** Newsletter boxes, cookie banners, log-in walls, ad-blocker nags and Reddit's app and sign-up prompts slide into a small side dock instead of covering the page (or are blocked outright).
 - **Google, real results first.** Sponsored results move below the real ones, folded away.
-- **YouTube Focus.** youtube.com's home page becomes one calm screen: a plain search bar (a few results at a time, with your own category shortcuts), a "video roulette" with a limited number of spins an hour, or your saved videos. Videos play in a clean, distraction-free player; channels you never want to see can be excluded; Shorts and Mixes can be hidden; YouTube ads are fast-forwarded.
+- **YouTube Focus.** youtube.com's home page becomes one calm screen: a plain search bar (a few results at a time, with your own category shortcuts), a "video roulette" with a limited number of spins an hour, your saved videos, or a Watch later list (Browser Buddy's own, with the one on your YouTube account beside it). Videos play in a clean, distraction-free player; channels you never want to see can be excluded; Shorts and Mixes can be hidden; YouTube ads are fast-forwarded.
+- **Extra focus.** Three stricter kinds of YouTube Focus, off unless you pick one: *One thing* (one video, then YouTube rests), *My list only* (just Watch later and Saved, picked to fit the time you have) and *Timed session* (choose a length first).
 - **Pinned apps.** A small stack of site icons on the edge of every page (Messenger, WhatsApp, YouTube, anything you like). Click to jump to that tab in whatever window it's in; unread counts show as a badge; ⌥1–⌥4 jump from the keyboard; one click brings them all into your current window.
-- **One tab per site.** Open a site you already have open and you're taken to that tab instead, with an easy "open a new tab anyway" when you mean it.
+- **One tab per site.** Open a site you already have open and you're taken to that tab instead, with an easy "open a new tab anyway" when you mean it. Links to Reddit posts open in the Reddit tab you have.
 - **Your time.** See where your browsing time goes (with YouTube split into Shorts, watching and browsing), set gentle daily limits, and add time reminders (e.g. bedtime) that show a full-screen clock.
-- **Your look.** Themes: Buddy (the default), Minimal, Midnight, Garden and Retro, with separate looks for YouTube Focus and the app dock if you want them different.
+- **Your look.** Themes: Buddy (the default), Minimal, Midnight, Garden and Retro, with separate looks for YouTube Focus and the app dock if you want them different, and eight looks for the video cards on the Focus screen (or mix your own).
 
 ## How to install
 

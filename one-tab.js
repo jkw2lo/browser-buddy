@@ -3,6 +3,8 @@
 //    projects (a site can include a path, e.g. yourname.github.io/my-app, so each project is its own).
 //    You land on the tab you have, and a note there offers "Open a new tab anyway" for when you do
 //    want a second one (so does the toolbar popup).
+//  - Reddit: a link to a post, subreddit or search opens in the Reddit tab you have (Back returns to
+//    what you were reading); only the bare home page just switches to it.
 //  - YouTube (part of YouTube Focus): the same, except a link to a particular video, search or channel
 //    opens in your YouTube tab, so you keep to one YouTube tab.
 // The extra tab closes; if it was a tab you followed a link from, it goes back to that page instead.
@@ -21,7 +23,24 @@ ANM.OneTab = {
     }
   },
 
-  // YouTube: anything more than the bare home page is worth carrying over to the tab you have.
+  isReddit(url) {
+    try {
+      return /(^|\.)reddit\.com$/.test(new URL(url).hostname);
+    } catch (e) {
+      return false;
+    }
+  },
+
+  // Reddit's link tracker: only passes through on the way to another site, so it isn't a Reddit page.
+  isPassThrough(url) {
+    try {
+      return new URL(url).hostname === 'out.reddit.com';
+    } catch (e) {
+      return false;
+    }
+  },
+
+  // YouTube and Reddit: anything more than the bare home page is worth carrying over to the tab you have.
   isSpecific(url) {
     try {
       const u = new URL(url);
@@ -69,19 +88,19 @@ ANM.OneTab = {
   },
 
   groupOf(groups, url) {
-    if (!url || !/^https?:/.test(url)) return null;
+    if (!url || !/^https?:/.test(url) || this.isPassThrough(url)) return null;
     return groups.find((g) => g.test(url)) || null;
   },
 
   // What to do when tab `id` arrives at `url` (in `group`), given all open tabs.
   // Returns null (leave it) or { keep, carry, close } where close is 'remove' or 'back'.
   decide({ id, url, incognito, prev, created, group }, tabs) {
-    const others = tabs.filter((t) => t.id !== id && !!t.incognito === !!incognito && group.test(t.pendingUrl || t.url || ''));
+    const others = tabs.filter((t) => t.id !== id && !!t.incognito === !!incognito && group.test(t.pendingUrl || t.url || '') && !this.isPassThrough(t.pendingUrl || t.url));
     if (!others.length) return null;
     const keep = others.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
     return {
       keep,
-      carry: group.youtube && this.isSpecific(url) ? url : null,
+      carry: (group.youtube || (this.isReddit(url) && (keep.pendingUrl || keep.url) !== url)) && this.isSpecific(url) ? url : null,
       close: created || this.isBlank(prev) ? 'remove' : 'back'
     };
   },

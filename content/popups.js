@@ -35,6 +35,7 @@ ANM.Popups = {
 
   lastUserInput: 0,           // when you last used something on the page…
   lastIdleInput: 0,           // …or only scrolled with a key or clicked on plain text
+  lastLabel: '',              // the words on the last button or link you clicked
   askedLogin: false,          // was the last thing you clicked a "Log in", "Join", "Upvote"…?
   lastHideAt: 0,
   handled: new WeakSet(),     // overlays we've already dealt with
@@ -208,6 +209,7 @@ ANM.Popups = {
     const hit = path.find((n) => n.matches && n.matches('a, button, input, [role="button"], [role="link"]'));
     // Short labels only, so a post titled "How do I join…" doesn't count.
     const label = hit ? (hit.getAttribute('aria-label') || hit.innerText || hit.value || '').trim() : '';
+    this.lastLabel = hit && label.length <= 40 ? label : '';
     this.askedLogin = !!hit && ((label.length <= 40 && this.LOGIN_ASK.test(label)) || /\/(login|register|signup)\b/.test(hit.href || ''));
     return !!hit && label.length <= 40 && this.LOGIN_CLICK.test(label);
   },
@@ -234,6 +236,8 @@ ANM.Popups = {
     const vw = innerWidth, vh = innerHeight;
     const points = [[vw / 2, vh / 2], [vw / 2, vh - 12], [16, vh - 12], [vw - 16, vh - 12],
       [vw - 40, vh / 2], [40, vh / 2], [vw / 2, vh / 4], [vw - 60, vh - 60], [60, vh - 60]];
+    // Reddit also puts prompts in the top corners, under its header.
+    if (ANM.Reddit.here()) points.push([vw - 60, 90], [vw / 2, 90], [60, 90]);
     // The nearest fixed box around each element met so far (or null), so shared parents are checked once.
     const known = new Map();
     for (const [x, y] of points) {
@@ -299,6 +303,7 @@ ANM.Popups = {
       return null;
     }
     if (ratio >= 0.05 && (this.isLoginWall(nodes, text) || ANM.Reddit.isLogin(el, nodes))) return 'login';
+    if (ratio >= 0.005 && ANM.Reddit.isPrompt(el, nodes, text)) return 'prompt';
     if (ratio >= 0.2) return looksLikeDialog || looksNaggy ? 'modal' : null;
     if (r.bottom >= vh - 4 && r.width >= vw * 0.5 && looksNaggy) return 'banner';
     if (ratio >= 0.02 && looksNaggy) return 'slidein';
@@ -331,6 +336,8 @@ ANM.Popups = {
       // Overlays that show up right after a click are probably something you asked for.
       // A log-in box isn't, unless you clicked something like "Log in" or "Join".
       // Nobody asks for an ad-block message.
+      // Nor is a Reddit prompt, unless you clicked something to do with it (opening a post isn't).
+      if (recentInput && kind === 'prompt' && !ANM.Reddit.PROMPT_ASK.test(this.lastLabel)) { batch.push({ el, kind }); continue; }
       if (recentInput && kind !== 'backdrop' && kind !== 'adwall' && (kind !== 'login' || this.askedLogin)) { this.userAllowed.add(el); continue; }
       // After a scroll key or a click on plain text, only keep boxes that aren't pushing something.
       if (recentIdle && kind === 'modal' && !this.NAG_TEXT.test(this.textOf(el, this.inside(el)))) { this.userAllowed.add(el); continue; }
@@ -348,7 +355,7 @@ ANM.Popups = {
       this.ctx.bump('popups');
       if (this.ctx.settings.popupMode === 'dock') {
         this.ctx.dock().add({
-          kind: kind === 'video' ? 'Floating video' : kind === 'login' ? 'Log-in wall' : kind === 'adwall' ? 'Ad-block nag' : this.label(el),
+          kind: kind === 'video' ? 'Floating video' : kind === 'login' ? 'Log-in wall' : kind === 'prompt' ? 'Reddit prompt' : kind === 'adwall' ? 'Ad-block nag' : this.label(el),
           title: this.titleOf(el) || (kind === 'video' ? 'Auto-playing video in the corner' : ''),
           actions: [{ label: 'Show', primary: true, run: () => this.restore(el, backdrops) }]
         });
