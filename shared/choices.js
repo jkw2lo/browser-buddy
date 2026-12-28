@@ -25,7 +25,16 @@ ANM.GOOGLE_MODES = [
 ANM.FOCUS_MODES = [
   { id: 'search', icon: '🔎', name: 'Just a search bar', short: 'Search', desc: 'No recommendations, a few results at a time.' },
   { id: 'roulette', icon: '🎲', name: 'Video roulette', short: 'Roulette', desc: 'Random picks and a "Hit me" button, limited spins.' },
-  { id: 'saved', icon: '⭐', name: 'Saved videos', short: 'Saved', desc: 'Your starred videos, with Play all and Shuffle.' }
+  { id: 'saved', icon: '⭐', name: 'Saved videos', short: 'Saved', desc: 'Your starred videos, with Play all and Shuffle.' },
+  { id: 'later', icon: '🕒', name: 'Watch later', short: 'Later', desc: "A list of its own, and the one on your YouTube account beside it." }
+];
+
+// Stricter formats of YouTube Focus (content/yt-strict.js).
+ANM.STRICT_MODES = [
+  { id: 'off', icon: '🌿', name: 'Off', short: 'Off', desc: 'Focus as usual.' },
+  { id: 'one', icon: '☝️', name: 'One thing', short: 'One thing', desc: 'Search, three results, one video. Then YouTube rests for a while.' },
+  { id: 'list', icon: '📋', name: 'My list only', short: 'My list', desc: 'Only Watch later and Saved, picked to fit the time you have.' },
+  { id: 'timed', icon: '⏳', name: 'Timed session', short: 'Timed', desc: 'Pick a length first. Videos stop when the time is up.' }
 ];
 
 // Minutes a day.

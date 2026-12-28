@@ -420,6 +420,53 @@ async function renderRouletteHistory() {
   $('clearRouletteHistory').hidden = !n;
 }
 
+// Three made-up videos (drawn here, so nothing is loaded), in the look the Focus screen will use.
+const CARD_SAMPLES = [
+  ['Slow morning: pancakes from scratch', 'Little Kitchen', '182K views · 2 days ago', '12:40', '#f6b98a', '#fff1dc', '#e0784f'],
+  ['Night train through the mountains, no talking', 'Window Seat', '1.1M views · 3 weeks ago', '1:05:48', '#3b4a7a', '#f3e6b3', '#1f2a4d'],
+  ['Learn this dance in ten minutes', 'Studio Nine', '64K views · 5 hours ago', '10:02', '#9ed2b8', '#fffbe8', '#4c9a78']
+];
+
+function renderVideoCards() {
+  const look = ANM.cardLook(settings), box = $('ytCardLooks');
+  box.innerHTML = '';
+  for (const [id, l] of Object.entries(ANM.CARD_LOOKS)) {
+    const b = el('button', { type: 'button', role: 'radio', class: 'look', 'aria-checked': String(look.id === id), 'data-key': 'cardlook:' + id }, `<span>${ANM.escapeHTML(l.name)}</span>`);
+    b.addEventListener('click', () => save({ ytCards: ANM.cardLookSettings(id) }));
+    box.appendChild(b);
+  }
+  // Changing one part of a look makes it your own.
+  if (look.id === 'custom') box.appendChild(el('button', { type: 'button', role: 'radio', class: 'look', 'aria-checked': 'true', 'data-key': 'cardlook:custom' }, '<span>Your own</span>'));
+
+  const opts = $('ytCardOptions');
+  if (!opts.children.length) {
+    for (const [key, o] of Object.entries(ANM.CARD_OPTIONS)) {
+      const label = el('label', {}, ANM.escapeHTML(o.label) + ' ');
+      const sel = el('select', { id: 'ytCard-' + key });
+      sel.addEventListener('change', () => { const { id, ...now } = ANM.cardLook(settings); save({ ytCards: { ...now, [key]: sel.value } }); });
+      label.appendChild(sel);
+      opts.appendChild(label);
+    }
+  }
+  for (const [key, o] of Object.entries(ANM.CARD_OPTIONS)) fillSelect($('ytCard-' + key), o.choices, look[key]);
+
+  const host = $('ytCardPreview');
+  if (!host.shadowRoot) {
+    const art = (a, b, c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${a}"/><circle cx="196" cy="70" r="34" fill="${b}"/><path d="M0 180V130Q80 80 160 128T320 112V180Z" fill="${c}"/></svg>`);
+    host.attachShadow({ mode: 'open' }).innerHTML = `<style>
+      :host { background: var(--anm-bg); }
+      .wrap { padding: 24px; }
+      .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+      .card { position: relative; min-width: 0; }
+      ${ANM.CARD_CSS}
+      @media (max-width: 620px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card:nth-child(3) { display: none; } }
+    </style><div class="wrap"><div class="grid">${CARD_SAMPLES.map(([t, ch, meta, len, a, b, c]) => `<div class="card"><div class="thumb"><img alt="" src="${art(a, b, c)}"><span class="len">${len}</span></div>
+      <div class="title">${t}</div><div class="by"><span class="ch">${ch}</span><span class="meta"> · ${meta}</span></div></div>`).join('')}</div></div>`;
+  }
+  host.setAttribute('style', ANM.themeVars(ANM.focusTheme(settings)));
+  ANM.applyCardLook(host.shadowRoot.querySelector('.wrap'), settings);
+}
+
 function renderYTFocus() {
   $('ytFocusOn').checked = settings.ytFocusOn;
   $('ytFocusBox').hidden = !settings.ytFocusOn;
@@ -431,6 +478,18 @@ function renderYTFocus() {
     b.addEventListener('click', () => save({ ytFocusMode: m.id }));
     modes.appendChild(b);
   }
+  const strict = $('ytStrictModes');
+  strict.innerHTML = '';
+  for (const m of ANM.STRICT_MODES) {
+    const b = el('button', { type: 'button', role: 'radio', class: 'focus-mode', 'aria-checked': String(settings.ytStrict === m.id), 'data-key': 'strict:' + m.id },
+      `<span class="fm-icon" aria-hidden="true">${m.icon}</span><span><b>${ANM.escapeHTML(m.name)}</b><small>${ANM.escapeHTML(m.desc)}</small></span>`);
+    b.addEventListener('click', () => save({ ytStrict: m.id }));
+    strict.appendChild(b);
+  }
+  $('ytStrictRestRow').hidden = settings.ytStrict !== 'one';
+  fillSelect($('ytStrictRest'), [[15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']], settings.ytStrictRest);
+  $('ytOpensNote').hidden = !['one', 'list'].includes(settings.ytStrict);
+  $('ytOpensNote').textContent = settings.ytStrict === 'one' ? 'One thing is on, so Focus opens on search.' : 'My list only is on, so Focus opens on your lists.';
   const looks = $('ytFocusLooks');
   looks.innerHTML = '';
   for (const id of ANM.FOCUS_THEME_ORDER) {
@@ -441,6 +500,7 @@ function renderYTFocus() {
     b.addEventListener('click', () => save({ ytFocusTheme: id }));
     looks.appendChild(b);
   }
+  renderVideoCards();
   renderCategories();
   fillSelect($('ytFocusPerSet'), [2, 3, 4, 6, 8].map((n) => [n, String(n)]), settings.ytFocusPerSet);
   fillSelect($('ytFocusMaxSets'), [[1, '1 (no "show others")'], [2, '2'], [3, '3'], [5, '5'], [10, '10']], settings.ytFocusMaxSets);
@@ -731,7 +791,7 @@ function wireFocus() {
   $('ytFocusCleanPlayer').addEventListener('change', (e) => save({ ytFocusCleanPlayer: e.target.checked }));
   $('ytFocusEndReturn').addEventListener('change', (e) => save({ ytFocusEndReturn: e.target.checked }));
   $('ytOneTab').addEventListener('change', (e) => save({ ytOneTab: e.target.checked }));
-  for (const id of ['ytFocusPerSet', 'ytFocusMaxSets', 'ytRouletteCount', 'ytRouletteSpins']) {
+  for (const id of ['ytFocusPerSet', 'ytFocusMaxSets', 'ytRouletteCount', 'ytRouletteSpins', 'ytStrictRest']) {
     $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));
   }
   $('ytFocusUploaded').addEventListener('change', (e) => save({ ytFocusUploaded: e.target.value }));

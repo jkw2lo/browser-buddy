@@ -46,6 +46,10 @@
           <h2>YouTube Focus</h2>
           <p class="hint">A look of its own for the Focus screen and the clean player.</p>
           <div class="focus-looks" id="ytFocusLooks" role="radiogroup" aria-label="YouTube Focus look"></div>
+          <b class="fg-title">Video cards</b>
+          <div class="focus-looks" id="ytCardLooks" role="radiogroup" aria-label="Video card look"></div>
+          <div class="card-preview" id="ytCardPreview" role="img" aria-label="Preview of three video cards in this look"></div>
+          <div class="snooze-row" id="ytCardOptions"></div>
         </div>
       </section>
 
@@ -128,6 +132,12 @@
           <div class="focus-box" id="ytFocusBox">
             <b class="fg-title">Opens on</b>
             <div class="focus-modes" id="ytFocusModes" role="radiogroup" aria-label="What YouTube Focus opens on"></div>
+            <span class="snooze-note" id="ytOpensNote" hidden></span>
+
+            <b class="fg-title">Extra focus</b>
+            <div class="focus-modes" id="ytStrictModes" role="radiogroup" aria-label="Extra focus"></div>
+            <div class="snooze-row" id="ytStrictRestRow"><label>YouTube rests for <select id="ytStrictRest"></select></label></div>
+            <span class="snooze-note">With one of these on, Subscriptions, channels and Shorts are covered too, and "Regular YouTube" takes a 10-second hold.</span>
 
             <details class="fold">
               <summary>Search <small id="sumSearch"></small></summary>
@@ -369,6 +379,7 @@
 
   <script src="../shared/settings.js"></script>
   <script src="../shared/themes.js"></script>
+  <script src="../shared/video-cards.js"></script>
   <script src="../shared/app-logos.js"></script>
   <script src="../shared/ui.js"></script>
   <script src="../shared/ambient.js"></script>

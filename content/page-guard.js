@@ -17,6 +17,27 @@
   };
 })();
 
+// Reddit: "Sign in to reddit.com with Google". Chrome draws this one itself, outside the page, so it
+// can't be hidden like other pop-ups; turn down the request for it instead. Only the kind that opens by
+// itself ("passive"): the "Continue with Google" button, and Reddit's log-in page, work as usual.
+(() => {
+  if (!/(^|\.)reddit\.com$/.test(location.hostname) || !navigator.credentials) return;
+  const realGet = navigator.credentials.get;
+  const on = () => {
+    const mode = document.documentElement && document.documentElement.getAttribute('data-anm-popups');
+    if (mode) return mode !== 'allow';
+    try { return localStorage.getItem('anm-admiral') !== 'off'; } catch (e) { return true; }
+  };
+  navigator.credentials.get = function (options) {
+    const id = options && options.identity;
+    const asked = id && (id.mode === 'active' || id.mode === 'button');
+    if (id && !asked && on() && !/^\/(login|register|account|password)\b/.test(location.pathname)) {
+      return Promise.reject(new DOMException('The request was not allowed.', 'NotAllowedError'));
+    }
+    return realGet.apply(this, arguments);
+  };
+})();
+
 // Admiral, a service many sites use to show "you're using an ad blocker" boxes. A small script in the
 // page sets up window.admiral and then loads the rest, so stop that script when it sets the name.
 // The site's own code gets a stand-in that does nothing, so calls to it don't break the page.
