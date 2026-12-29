@@ -49,6 +49,8 @@ Click the puzzle-piece icon to the right of the address bar, then click the pin 
 
 Download the ZIP again, unzip it, and replace your old **browser-buddy-main** folder with the new one, keeping the same name and place. Then go to `chrome://extensions` and click the ↻ (reload) arrow on the Browser Buddy card. Your settings are kept.
 
+Or, instead of the reload, open the toolbar menu: after an update it shows **There's an update** until the new code is running: press **Reload to finish**.
+
 If you used git instead (`git clone https://github.com/jkw2lo/browser-buddy.git`), run `git pull` in that folder, then click ↻.
 
 ### Removing it
@@ -164,6 +166,7 @@ Settings → **Time**. Counts active time on the tab in front of you (a playing 
 
 ## Known limits
 
+- Boxes a site needs an answer to (country or currency, your age, its terms) are left on the page. If a hidden pop-up leaves its dark layer or a frozen page behind, that's cleared too.
 - Pop-up detection is a best guess. If a site's own dialog gets tucked away, click **Show** in the dock, or pause the site.
 - Log-in walls over a page you're reading are tucked away unless you clicked something like "Log in" or "Join"; pages that are only a log-in form are left alone. If a site doesn't send the rest of a page until you log in, hiding the box can't bring it back.
 - Google and YouTube change their pages often. Sponsored results are found by their "Sponsored" label (English works best). If YouTube ads slip through, check `content/yt-prune.js`, then `content/video.js`.

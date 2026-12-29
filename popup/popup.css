@@ -127,3 +127,9 @@ input[type="color"] { width: 44px; height: 28px; padding: 2px; border: 1.5px sol
 .more:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .off .site, .off .tabs, .off .panel { opacity: .5; }
+
+/* An update that needs a reload */
+.update { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; padding: 9px 12px; border-radius: var(--radius); background: var(--soft); }
+.update[hidden] { display: none; }
+.update p { margin: 0; } .update b { display: block; } .update small { display: block; color: var(--muted); font-size: 12px; }
+.update .pill { flex: none; width: auto; margin: 0; }
