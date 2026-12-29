@@ -138,6 +138,7 @@ Settings → **Time**. Counts active time on the tab in front of you (a playing 
 | `content/popups.js` | Detects overlays, tucks them into the dock, unlocks scrolling |
 | `content/reddit.js` | Reddit's log-in, sign-up and "get the app" prompts |
 | `content/sites.js` | Pop-ups and sticky bars hidden by name on particular sites (The Kitchn and its sister sites) |
+| `content/yt-start.js` | Starts a YouTube video Chrome held back (without sound until your first click or key) |
 | `content/page-guard.js` | Cancels `window.open` calls that weren't triggered by a click, and stops Admiral's ad-blocker messages from starting |
 | `content/google.js` | Moves sponsored Google results below the real ones |
 | `content/amazon.js` | Amazon focus: hides ads, banners and suggestions |
