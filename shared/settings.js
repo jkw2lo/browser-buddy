@@ -88,7 +88,7 @@ ANM.DEFAULTS = {
   ytRouletteSpins: 5,      // roulette: "Hit me" spins per hour (0 = no limit)
   ytRouletteSource: 'feed', // feed (your YouTube home feed) | topics (searches your calm-mode categories)
   ytOneTab: true,          // while Focus is on, opening YouTube in another tab switches to the YouTube tab you have
-  ytFocusBarHide: 600,     // clean player: seconds before the top bar tucks away like a dock (0 = never)
+  ytFocusBarHide: 600,     // clean player: seconds before the top bar fades away (0 = never)
   ytFocusEndReturn: true,  // while Focus is on, when a video ends: a 10-second ring, then back to Focus search
   ytFocusCleanPlayer: true, // while Focus is on, video pages show just the player (no description, Up next; comments on request)
   ytFocusComments: true,   // while Focus is on, comments can be opened beside a video (false = no comments anywhere on YouTube)

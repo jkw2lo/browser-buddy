@@ -256,7 +256,7 @@ ANM.YTStrict = {
       this.barRoot.querySelector('.full').hidden = !!kind && !this.peek;
       const one = kind === 'one' && !this.peek && this.strict && this.strict.one;
       const done = !!(one && one.id === new URLSearchParams(location.search).get('v') && Date.now() < this.restEnds());
-      set(this.barRoot.querySelector('.back-label'), done ? "I'm done" : 'Focus');
+      set(this.barRoot.querySelector('.back-label'), done ? "I'm done" : 'Back');
       this.barRoot.querySelector('.back-arrow').textContent = done ? '✓' : '←';
     }
   },
@@ -322,7 +322,7 @@ ANM.YTStrict = {
     .gate { padding-top: 22vh; }
     .gate .gate-actions { margin-top: 26px; }
     .wrap[data-mode="gate"] .seg, .wrap[data-strict="one"] .seg { display: none; }
-    .wrap[data-strict="list"] .seg :is([data-mode="search"], [data-mode="roulette"]) { display: none; }
+    .wrap[data-strict="list"] .seg-main { display: none; }
     .wrap[data-strict="one"] .search :is(.chips, .when) { display: none; }
     .clock { align-self: center; padding: 7px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 13px/1.2 var(--anm-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .clock[hidden], .fit[hidden] { display: none; }
