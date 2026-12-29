@@ -39,6 +39,30 @@ ANM.cardLookSettings = function (id) {
   return look;
 };
 
+// Ready-made combinations of everything: colours, background, comment text and cards.
+ANM.VIDEO_PRESETS = {
+  match: { name: 'Match my theme', theme: 'same', cards: 'classic' },
+  simple: { name: 'Plain and simple', theme: 'clean', cards: 'tidy' },
+  movie: { name: 'Movie night', theme: 'cleanDark', cards: 'film' },
+  neon: { name: 'Neon lights', theme: 'midnight', cards: 'neon' },
+  gallery: { name: 'Art gallery', theme: 'paper', cards: 'gallery' },
+  scrapbook: { name: 'Scrapbook', theme: 'paper', bg: '#e6d8c0', cards: 'polaroid' },
+  comic: { name: 'Comic book', theme: 'clean', bg: '#ffe680', cards: 'comic' },
+  garden: { name: 'Garden bubbles', theme: 'garden', cards: 'bubble' }
+};
+ANM.videoPresetSettings = function (id) {
+  const p = ANM.VIDEO_PRESETS[id] || ANM.VIDEO_PRESETS.match;
+  return { ytFocusTheme: p.theme, ytPageBg: p.bg || '', ytCommentInk: '', ytCards: ANM.cardLookSettings(p.cards) };
+};
+// The combination in use, or 'custom'.
+ANM.videoPreset = function (settings) {
+  const cards = ANM.cardLook(settings).id;
+  return Object.keys(ANM.VIDEO_PRESETS).find((id) => {
+    const p = ANM.VIDEO_PRESETS[id];
+    return p.cards === cards && p.theme === (settings.ytFocusTheme || 'same') && (p.bg || '') === (settings.ytPageBg || '') && !settings.ytCommentInk;
+  }) || 'custom';
+};
+
 // Puts the look on the element around the cards (data-card-corners="round" and so on).
 ANM.applyCardLook = function (el, settings) {
   const look = ANM.cardLook(settings);

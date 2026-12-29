@@ -51,3 +51,6 @@ ANM.newReminder = (count) => ({
   ...(count ? { start: '14:00', end: '18:00', every: 60, label: 'Screen break', note: 'Stand up, stretch, get some water.' }
     : { start: '23:00', end: '06:00', every: 30, label: 'Bedtime', note: 'Time to wrap up and get some sleep.' })
 });
+
+// When the title and buttons show above a video, in seconds (0 = only when pointed at, -1 = always).
+ANM.BAR_STAY = [[0, 'Only when I point at the top'], [10, 'For 10 seconds'], [60, 'For 1 minute'], [600, 'For 10 minutes'], [-1, 'Always']];

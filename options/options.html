@@ -44,21 +44,14 @@
         </div>
         <div class="box">
           <h2>YouTube Focus</h2>
-          <p class="hint">A look of its own for the Focus screen and the clean player.</p>
-          <div class="focus-looks" id="ytFocusLooks" role="radiogroup" aria-label="YouTube Focus look"></div>
-          <div class="snooze-row">
-            <label>Page background <input type="color" id="ytPageBg"></label>
-            <button type="button" class="link-btn" id="ytPageBgReset">Use the look's colour</button>
-          </div>
-          <div class="snooze-row">
-            <label>Comment text <input type="color" id="ytCommentInk"></label>
-            <button type="button" class="link-btn" id="ytCommentInkReset">Pick it for me</button>
-            <span class="snooze-note" id="ytInkNote" role="status" hidden>That text will be hard to read on this background.</span>
-          </div>
-          <b class="fg-title">Video cards</b>
-          <div class="focus-looks" id="ytCardLooks" role="radiogroup" aria-label="Video card look"></div>
-          <div class="card-preview" id="ytCardPreview" role="img" aria-label="Preview of three video cards in this look"></div>
-          <div class="snooze-row" id="ytCardOptions"></div>
+          <p class="hint">How YouTube looks while you choose and watch videos. Pick one, or make your own below.</p>
+          <div id="videoPresets" role="radiogroup" aria-label="Ready-made looks"></div>
+          <details class="fold" id="videoCustom">
+            <summary>Customize it yourself <small>Click a dot on the sample to change that part</small></summary>
+            <div class="segmented" id="videoViews" role="radiogroup" aria-label="Sample page"></div>
+            <div class="video-stage" id="videoStage"></div>
+            <div class="video-panel" id="videoPanel"></div>
+          </details>
         </div>
       </section>
 
@@ -395,6 +388,7 @@
   <script src="../shared/reminder-screen.js"></script>
   <script src="../shared/youtube-cats.js"></script>
   <script src="../shared/choices.js"></script>
+  <script src="video-look.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
