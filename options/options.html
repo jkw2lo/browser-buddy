@@ -27,6 +27,7 @@
         <a href="#paused" id="nav-paused"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><span>Paused sites</span><b class="count" id="pausedCount" hidden></b></a>
       </nav>
       <p class="side-note">The everyday settings are also in the toolbar menu.</p>
+      <p class="side-note"><a href="../setup/setup.html">Quick setup walkthrough</a></p>
     </aside>
 
     <main class="settings">
@@ -96,6 +97,11 @@
         <div class="box notice" id="ytPausedNote" hidden>
           <span>YouTube is one of your paused sites, so nothing here runs, ads included.</span>
           <button type="button" class="btn" id="ytUnpause">Unpause YouTube</button>
+        </div>
+        <div class="box">
+          <h2>Quick setups</h2>
+          <p class="hint">YouTube Focus, set up in one click. Your categories, saved videos and limits stay as they are.</p>
+          <div id="quickSetups" role="radiogroup" aria-label="Quick setups"></div>
         </div>
         <div class="box">
           <h2>Tidy up YouTube</h2>
@@ -396,6 +402,7 @@
   <script src="../shared/youtube-cats.js"></script>
   <script src="../shared/choices.js"></script>
   <script src="../content/yt-comments.js"></script>
+  <script src="../shared/quick-setups.js"></script>
   <script src="video-look.js"></script>
   <script src="options.js"></script>
 </body>

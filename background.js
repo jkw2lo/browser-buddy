@@ -35,7 +35,7 @@ async function setup() {
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await chrome.storage.sync.set(await ANM.loadSettings()); // fill in defaults
   await setup();
-  if (reason === 'install') chrome.runtime.openOptionsPage();
+  if (reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('setup/setup.html') });
 });
 chrome.runtime.onStartup.addListener(setup);
 chrome.runtime.onStartup.addListener(scheduleReminders);
