@@ -7,7 +7,11 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 ANM.YTComments = {
   THUMB: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 9 9.4 2.9c1.2 0 2 .9 1.8 2.1L10.700 8h4.500c1.100 0 1.900 1 1.600 2.100l-1.300 5.200c-.2.900-1 1.500-1.900 1.500H6.200zM3 9h3.200v7.800H3z" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/></svg>',
   BUST: '<svg class="tk-bust" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.4" r="3.9"/><path d="M2.6 18.2c0-4 3.300-6.300 7.400-6.300s7.400 2.300 7.400 6.300z"/></svg>',
-  ROLL_MAX: 30,
+  // What rolls: the top 15 comments, or fewer once they add up to 350 words (but at least 5), so a round takes
+  // a minute or two whether people wrote one-liners or essays.
+  ROLL_MAX: 15,
+  ROLL_WORDS: 350,
+  ROLL_MIN: 5, // with fewer than this, nothing goes round and round
   BESIDE: 38, // px kept clear right of the comments, to click on to close them
 
   // 'list' (scroll it yourself), 'roll' (up the side) or 'ticker' (a line under the video).
@@ -176,31 +180,68 @@ ANM.YTComments = {
       if (talk.scrollHeight <= talk.clientHeight + 200) this.moreChat();
       return;
     }
-    this.rollChat(reel, all.slice(0, this.ROLL_MAX).map(([, c]) => c));
+    this.rollChat(reel, this.pickRolling(all.map(([, c]) => c)));
   },
 
-  // The top comments, moving by themselves and starting over at the end. The pointer holds them still.
+  pickRolling(all) {
+    const out = [];
+    let words = 0;
+    for (const c of all) {
+      if (out.length >= this.ROLL_MAX || (out.length >= this.ROLL_MIN && words >= this.ROLL_WORDS)) break;
+      out.push(c);
+      words += this.rollText(c).split(/\s+/).length;
+    }
+    return out;
+  },
+
+  // The moving line keeps each comment to one line of a sensible length.
+  rollText(c) {
+    if (this.talkStyle !== 'ticker') return c.text;
+    const t = c.text.replace(/\s+/g, ' ');
+    return t.length > 280 ? t.slice(0, 280) + '…' : t;
+  },
+
+  // The top comments, moving by themselves. The pointer holds them still. How they move depends on how many there are:
+  //  - they all fit: they just sit there, once each
+  //  - only a few, but too long to fit: they go past once and stop at the end (it can be scrolled back)
+  //  - otherwise: round and round
   rollChat(reel, list) {
     const across = this.talkStyle === 'ticker', talk = this.talk;
-    const sig = list.length + ':' + (across ? '' : talk.clientWidth) + ':' + this.settings.ytCommentSize;
+    const view = across ? talk.clientWidth : talk.clientHeight;
+    const sig = [list.length, talk.clientWidth, across ? '' : view, this.settings.ytCommentSize].join(':');
     if (sig === this.reelSig) return;
     this.reelSig = sig;
     const was = this.reelRun ? (this.reelRun.currentTime || 0) : 0;
     if (this.reelRun) this.reelRun.cancel();
     this.reelRun = null;
-    const rows = () => list.map((c) => this.chatRow(across ? { ...c, text: c.text.replace(/\s+/g, ' ').slice(0, 280) + (c.text.length > 280 ? '…' : '') } : c));
-    const size = () => (across ? reel.scrollWidth : reel.scrollHeight);
-    const view = across ? talk.clientWidth : talk.clientHeight;
-    reel.replaceChildren(...rows());
+    talk.classList.remove('fits', 'once');
+    talk.scrollLeft = talk.scrollTop = 0;
+    reel.replaceChildren(...list.map((c) => this.chatRow({ ...c, text: this.rollText(c) })));
+    const size = across ? reel.scrollWidth : reel.scrollHeight;
+    if (size <= view) { talk.classList.add('fits'); return; }
     if (across && matchMedia('(prefers-reduced-motion: reduce)').matches) return; // it can be scrolled sideways
-    for (let i = 0; i < 20 && size() < view; i++) reel.append(...rows());
+    const speed = across ? 60 : 24; // px a second, at Normal
+    const pace = ANM.sizeOf(ANM.COMMENT_SPEEDS, this.settings.ytCommentSpeed)[2], to = (px) => ({ transform: across ? `translateX(-${px}px)` : `translateY(-${px}px)` });
+    if (list.length < this.ROLL_MIN) {
+      talk.classList.add('once');
+      const far = (across ? reel.scrollWidth : reel.scrollHeight) - view;
+      const run = this.reelRun = reel.animate([{ transform: 'none' }, to(far)], { delay: 2500, duration: far / speed * 1000, fill: 'both' });
+      run.playbackRate = pace;
+      run.currentTime = was;
+      if (this.talkHeld) run.pause();
+      run.onfinish = () => {
+        run.cancel();
+        if (this.reelRun === run) this.reelRun = null;
+        talk[across ? 'scrollLeft' : 'scrollTop'] = far;
+      };
+      return;
+    }
     const half = [...reel.children].map((n) => n.cloneNode(true));
     for (const n of half) n.setAttribute('aria-hidden', 'true');
     reel.append(...half);
     const step = across ? half[0].offsetLeft - reel.children[0].offsetLeft : half[0].offsetTop - reel.children[0].offsetTop;
-    const speed = across ? 60 : 24; // px a second, at Normal
-    this.reelRun = reel.animate([{ transform: 'none' }, { transform: across ? `translateX(-${step}px)` : `translateY(-${step}px)` }], { duration: step / speed * 1000, iterations: Infinity });
-    this.reelRun.playbackRate = ANM.sizeOf(ANM.COMMENT_SPEEDS, this.settings.ytCommentSpeed)[2];
+    this.reelRun = reel.animate([{ transform: 'none' }, to(step)], { duration: step / speed * 1000, iterations: Infinity });
+    this.reelRun.playbackRate = pace;
     this.reelRun.currentTime = was;
     if (this.talkHeld) this.reelRun.pause();
   },
@@ -225,6 +266,9 @@ ANM.YTComments = {
     .talk.roll { overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
     .talk.ticker { overflow: auto hidden; display: flex; align-items: center; font-size: calc(13.5px * var(--ctx, 1)); -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
     .talk.ticker[hidden] { display: none; }
+    .talk.fits { -webkit-mask-image: none; mask-image: none; }
+    .talk.ticker.fits { justify-content: center; } .ticker.fits .tk:last-child { margin-right: 0; }
+    .talk.roll.once { overflow-y: auto; } .roll.once .reel { padding: 28px 0 12px; } .ticker.once .reel { padding-left: 36px; }
     .ticker .reel { display: flex; flex: none; width: max-content; }
     .ticker .tk { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 44px 0 0; white-space: nowrap; }
     .ticker .tk-who { font-size: calc(12.5px * var(--ctx, 1)); } .ticker .tk-text { margin: 0; white-space: nowrap; }

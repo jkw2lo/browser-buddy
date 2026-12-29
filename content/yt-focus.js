@@ -27,7 +27,8 @@ ANM.YTFocus = {
   LATER_KEY: 'ytLater',           // chrome.storage.local: Focus's own Watch later list
   PAST_KEY: 'ytPast',             // chrome.storage.local: ids of videos you've watched or skipped past
   RECENT_KEY: 'ytRecent',         // chrome.storage.local: the last few videos you watched (the Watched tab)
-  RECENT_MAX: 5,
+  RECENT_MAX: 4,                  // one row
+  HIT_TIP_WAIT: 5000,             // rest on "Hit me" this long and a note says what it does
   WATCHED_SECONDS: 30,            // played this long (or to the end) counts as watched
   // YouTube's red "you've watched this" line on a thumbnail (its older and newer tiles).
   WATCHED_MARK: 'ytd-thumbnail-overlay-resume-playback-renderer, yt-thumbnail-overlay-progress-bar-view-model, [class*="ThumbnailOverlayProgressBar"]',
@@ -628,8 +629,9 @@ ANM.YTFocus = {
   },
 
   renderRecent() {
-    const sec = this.$('.recent'), grid = sec.querySelector('.grid'), list = this.recent, n = list.length;
+    const sec = this.$('.recent'), grid = sec.querySelector('.grid'), list = this.recent.slice(0, this.RECENT_MAX), n = list.length;
     grid.style.setProperty('--cols', 4);
+    grid.style.setProperty('--small', 4);
     grid.replaceChildren(...list.map((v, i) => this.card(v, i, false, { recent: true })));
     sec.querySelector('.sub').textContent = n > 1 ? `The last ${n} videos you watched, newest first` : n ? 'The last video you watched' : '';
     sec.querySelector('.saved-actions').hidden = !n;
@@ -898,11 +900,13 @@ ANM.YTFocus = {
           </section>
 
           <section class="roulette" aria-label="Video roulette">
-            <p class="sub"></p>
             <div class="grid"></div>
             <p class="status" role="status"></p>
             <div class="hit-row">
-              <button type="button" class="hit"><span class="die" aria-hidden="true">🎲</span><span class="hit-label">Hit me</span></button>
+              <div class="hit-spot">
+                <button type="button" class="hit" aria-describedby="hit-tip"><span class="die" aria-hidden="true">🎲</span><span class="hit-label">Hit me</span></button>
+                <p class="hit-tip" id="hit-tip" role="tooltip" hidden></p>
+              </div>
               <div class="spins" aria-live="polite"></div>
             </div>
           </section>
@@ -967,6 +971,7 @@ ${this.FIT_HTML}
       else this.$('.q').focus();
     });
     this.$('.hit').addEventListener('click', () => this.spin());
+    this.wireHitTip();
     this.$('.undo').addEventListener('click', () => { const undo = this.toastUndo; this.hideToast(); if (undo) undo(); });
     this.$('.play-all').addEventListener('click', () => this.playSaved(false));
     this.$('.shuffle').addEventListener('click', () => this.playSaved(true));
@@ -2034,11 +2039,22 @@ ${this.FIT_HTML}
     }
     const src = st.source === 'topics' ? 'from your topics' : st.source === 'mixed' ? 'from your home feed and your topics' : 'from your home feed';
     const fellBack = st.source === 'topics' && this.settings.ytRouletteSource !== 'topics';
-    sec.querySelector('.sub').textContent = `${n} random ${n === 1 ? 'pick' : 'picks'} ${src}` +
-      (fellBack ? '. YouTube has no home feed for you right now (signed out, or watch history is off).' : '');
+    this.$('.hit-tip').textContent = `Swaps these for ${n} new random ${n === 1 ? 'pick' : 'picks'} ${src}.` +
+      (fellBack ? ' YouTube has no home feed for you right now (signed out, or watch history is off).' : '');
     const status = sec.querySelector('.status');
     status.textContent = this.rouletteError || this.rouletteNote || (!busyAll && !loading && !st.current.length ? 'Nothing to pick from yet. Try a spin, or switch the roulette to your topics in settings.' : '');
     this.renderSpins();
+  },
+
+  // What "Hit me" does, for anyone who rests on it (or tabs to it) for a while wondering.
+  wireHitTip() {
+    const spot = this.$('.hit-spot'), tip = this.$('.hit-tip');
+    let timer = 0;
+    const wait = () => { clearTimeout(timer); timer = setTimeout(() => { tip.hidden = !tip.textContent; }, this.HIT_TIP_WAIT); };
+    const hide = () => { clearTimeout(timer); tip.hidden = true; };
+    for (const ev of ['pointerenter', 'focusin']) spot.addEventListener(ev, wait);
+    for (const ev of ['pointerleave', 'focusout', 'click']) spot.addEventListener(ev, hide);
+    spot.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
   },
 
   renderSpins() {
@@ -2337,8 +2353,11 @@ ${this.FIT_HTML}
     .wrap[data-mode="roulette"] .roulette { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 16px 0 92px; } /* as much room below as the tabs take above */
     .wrap[data-mode="roulette"] .roulette:has(.solo) { padding-bottom: 0; } /* one big video needs that room */
     .roulette > * { width: 100%; }
-    .roulette .sub { margin-top: 0; }
     .hit-row { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 36px; }
+    .hit-spot { position: relative; }
+    .hit-tip { position: absolute; z-index: 5; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(340px, 86vw); margin: 0; padding: 9px 15px;
+      border-radius: 12px; background: var(--anm-ink); color: var(--anm-bg); font-size: calc(14px * var(--tx, 1)); font-weight: 600; line-height: 1.4; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.2); pointer-events: none; }
+    .hit-tip[hidden] { display: none; }
     .hit { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 12px; padding: 17px 44px; border-radius: 999px;
       background: var(--anm-accent); color: var(--anm-accent-ink); font: 700 calc(20px * var(--tx, 1))/1 var(--anm-font); letter-spacing: -.01em;
       box-shadow: 0 12px 30px rgba(0,0,0,.16);
@@ -2376,6 +2395,7 @@ ${this.FIT_HTML}
     :is([data-thumb="l"], [data-thumb="xl"]) .grid { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-left: auto; margin-right: auto; }
     [data-thumb="l"] .grid { max-width: calc(800px + (var(--n) - 1) * 9999px); } /* one in a row: not wall to wall */
     [data-thumb="xl"] .grid { max-width: calc(940px + (var(--n) - 1) * 9999px); }
+    @media (min-width: 861px) { :is([data-thumb="l"], [data-thumb="xl"]) .recent .grid { --n: 4; } } /* always one row */
     @media (max-width: 860px) {
       [data-thumb="s"] .grid { grid-template-columns: repeat(min(var(--small, 5), 3), minmax(0, 1fr)); }
       [data-thumb="l"] .grid { --n: min(max(1, var(--cols) - 1), 2); }
