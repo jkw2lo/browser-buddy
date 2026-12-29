@@ -151,6 +151,12 @@ function renderAds() {
 function renderYouTube() {
   $('ytPaused').hidden = !ANM.isPaused(settings, 'youtube.com');
   $('focusOpts').hidden = !settings.ytFocusOn;
+  $('commentStyleRow').hidden = $('commentMinimalRow').hidden = $('commentSizeRow').hidden = !settings.ytFocusComments;
+  fill('ytTextSize', ANM.TEXT_SIZES, ANM.sizeOf(ANM.TEXT_SIZES, settings.ytTextSize)[0]);
+  $('commentSpeedRow').hidden = !settings.ytFocusComments || !['roll', 'ticker'].includes(settings.ytCommentStyle);
+  fill('ytCommentSpeed', ANM.COMMENT_SPEEDS, ANM.sizeOf(ANM.COMMENT_SPEEDS, settings.ytCommentSpeed)[0]);
+  fill('ytCommentStyle', ANM.COMMENT_STYLES, settings.ytCommentStyle || 'list');
+  fill('ytCommentSize', ANM.COMMENT_SIZES, ANM.sizeOf(ANM.COMMENT_SIZES, settings.ytCommentSize)[0]);
   radios('ytFocusMode', ANM.FOCUS_MODES, settings.ytFocusMode, (id) => save({ ytFocusMode: id }));
   $('ytFocusMode').hidden = ['one', 'list'].includes(settings.ytStrict); // these open on their own screen
   fill('ytStrict', ANM.STRICT_MODES.map((m) => [m.id, m.name]), settings.ytStrict);
@@ -233,7 +239,7 @@ function renderLook() {
 
 /* ---------- drawing ---------- */
 
-const SWITCHES = ['ytFocusOn', 'ytFocusCleanPlayer', 'ytFocusComments', 'videoAds', 'ytHideShorts', 'ytFilterOn', 'appsOn', 'appsTuck'];
+const SWITCHES = ['amazonFocus', 'ytFocusOn', 'ytFocusCleanPlayer', 'ytFocusComments', 'ytCommentMinimal', 'videoAds', 'ytHideShorts', 'ytFilterOn', 'appsOn', 'appsTuck'];
 
 function render() {
   const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
@@ -294,6 +300,7 @@ function wire() {
 
   for (const id of SWITCHES) $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
   $('videoAds').addEventListener('change', () => { if (ANM.isYouTubeHost(host)) showReload(); });
+  for (const id of ['ytTextSize', 'ytCommentSize', 'ytCommentStyle', 'ytCommentSpeed']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
   $('videoPreset').addEventListener('change', (e) => { if (e.target.value !== 'custom') save(ANM.videoPresetSettings(e.target.value)); });
   for (const id of ['ytFocusUploaded', 'ytStrict', 'appsTheme', 'appsLogoColor']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
   for (const id of ['youtubeLimit', 'shortsLimit']) $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));

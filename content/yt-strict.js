@@ -299,7 +299,7 @@ ANM.YTStrict = {
     sec.querySelector('.fit').hidden = !strict || !list.length;
     sec.querySelectorAll('.fit-choices .chip').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.fit === fit)));
     play.textContent = fit ? `▶ Play these, ${Math.max(1, Math.round(secs / 60))} min` : '▶ Play all';
-    shuffle.textContent = fit ? '🔀 Different ones' : '🔀 Shuffle';
+    shuffle.innerHTML = this.icon('shuffle') + (fit ? 'Different ones' : 'Shuffle');
     play.hidden = fit ? !videos.length : list.length < 2;
     shuffle.hidden = list.length < 2;
     const none = fit && list.length && !videos.length ? `Nothing on this list fits in ${this.FIT_CHOICES.find(([m]) => m === fit)[1]}. Try a longer time.` : '';
@@ -321,12 +321,12 @@ ANM.YTStrict = {
     .gate { padding-top: 22vh; }
     .gate .gate-actions { margin-top: 26px; }
     .wrap[data-mode="gate"] .seg, .wrap[data-strict="one"] .seg { display: none; }
-    .wrap[data-strict="list"] .seg-main { display: none; }
+    .wrap[data-strict="list"] :is(.seg-main, [data-mode="recent"]) { display: none; }
     .wrap[data-strict="one"] .search :is(.chips, .when) { display: none; }
-    .clock { align-self: center; padding: 7px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 13px/1.2 var(--anm-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .clock { align-self: center; padding: 7px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 calc(13px * var(--tx, 1))/1.2 var(--anm-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .clock[hidden], .fit[hidden] { display: none; }
     .fit { margin: -8px 0 22px; text-align: center; }
-    .fit-label { font: 600 14px/1.3 var(--anm-font); color: var(--anm-muted); }
+    .fit-label { font: 600 calc(14px * var(--tx, 1))/1.3 var(--anm-font); color: var(--anm-muted); }
     .fit .chips { margin-top: 10px; }
     .hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; white-space: nowrap; }
     .hold::after { content: ""; position: absolute; inset: 0; background: var(--anm-accent); opacity: .3; transform: scaleX(0); transform-origin: left; }

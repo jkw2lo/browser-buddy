@@ -259,6 +259,12 @@ ANM.AppsDock = {
       backdrop-filter: blur(14px) saturate(1.4); transition: transform .25s ease, opacity .25s ease; }
     :host(.tuck.right) .dock { transform: translateX(calc(100% - 8px)); opacity: .55; }
     :host(.tuck.left) .dock { transform: translateX(calc(-100% + 8px)); opacity: .55; }
+    /* Out of the way of the comments beside a video (content/yt-comments.js): just a sliver at the very edge. */
+    :host([data-aside]), :host(.tuck) { pointer-events: none; } /* clicks go through the space they left */
+    :host([data-aside]) .dock, :host(.tuck) .dock { pointer-events: auto; }
+    :host([data-aside]) .dock:hover { transition-delay: .2s; } /* not when the pointer only brushes past */
+    :host([data-aside].right) .dock { transform: translateX(calc(100% + 4px)); opacity: .55; }
+    :host([data-aside]) .dock:hover, :host([data-aside]) .dock:focus-within,
     :host(.tuck) .dock:hover, :host(.tuck) .dock:focus-within, :host(.dragging) .dock { transform: none; opacity: 1; }
     .dock { touch-action: none; }
     :host(.dragging) .dock { cursor: grabbing; box-shadow: 0 14px 36px rgba(0,0,0,.24); transition: none; }

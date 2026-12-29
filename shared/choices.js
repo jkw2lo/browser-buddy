@@ -53,7 +53,7 @@ ANM.newReminder = (count) => ({
 });
 
 // When the title and buttons show above a video, in seconds (0 = only when pointed at, -1 = always).
-ANM.BAR_STAY = [[0, 'Only when I point at the top'], [10, 'For 10 seconds'], [60, 'For 1 minute'], [600, 'For 10 minutes'], [-1, 'Always']];
+ANM.BAR_STAY = [[0, 'Only when I point above the video'], [10, 'For 10 seconds'], [60, 'For 1 minute'], [600, 'For 10 minutes'], [-1, 'Always']];
 
 // How comments show beside a video.
 ANM.COMMENT_STYLES = [['list', 'A list I scroll'], ['roll', 'Rolling up the side'], ['ticker', 'A moving line under the video']];

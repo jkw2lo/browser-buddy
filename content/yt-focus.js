@@ -26,6 +26,8 @@ ANM.YTFocus = {
   SAVED_KEY: 'ytSaved',           // chrome.storage.local: your starred videos
   LATER_KEY: 'ytLater',           // chrome.storage.local: Focus's own Watch later list
   PAST_KEY: 'ytPast',             // chrome.storage.local: ids of videos you've watched or skipped past
+  RECENT_KEY: 'ytRecent',         // chrome.storage.local: the last few videos you watched (the Watched tab)
+  RECENT_MAX: 5,
   WATCHED_SECONDS: 30,            // played this long (or to the end) counts as watched
   // YouTube's red "you've watched this" line on a thumbnail (its older and newer tiles).
   WATCHED_MARK: 'ytd-thumbnail-overlay-resume-playback-renderer, yt-thumbnail-overlay-progress-bar-view-model, [class*="ThumbnailOverlayProgressBar"]',
@@ -48,6 +50,8 @@ ANM.YTFocus = {
     if (playerHint && playerHint.bg) document.documentElement.style.setProperty('--anm-fp-bg', playerHint.bg);
     if (playerHint && playerHint.ink) document.documentElement.style.setProperty('--anm-fp-ink', playerHint.ink);
     if (hint === 'on' && playerHint && playerHint.on && this.isWatchPage()) {
+      if (playerHint.gutter) document.documentElement.style.setProperty('--anm-fp-gutter', playerHint.gutter);
+      if (playerHint.quiet) document.documentElement.setAttribute('data-anm-no-comments', '');
       document.documentElement.setAttribute('data-anm-focus-player', '');
       // Never leave the page hidden, whatever happens.
       setTimeout(() => document.documentElement.setAttribute('data-anm-fp-ready', ''), 6000);
@@ -97,10 +101,13 @@ ANM.YTFocus = {
     this.saved = [];
     this.mine = [];
     this.readLocal(this.LATER_KEY, []).then((list) => { this.mine = list; this.refreshMine(); });
+    this.recent = [];
+    this.readLocal(this.RECENT_KEY, []).then((list) => { this.recent = list; this.refreshRecent(); });
     this.loadSaved().then((list) => { this.saved = list; this.refreshSaved(); });
     if (ANM.hasChromeStorage) {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area === 'local' && changes[this.SAVED_KEY]) { this.saved = changes[this.SAVED_KEY].newValue || []; this.refreshSaved(); }
+        if (area === 'local' && changes[this.RECENT_KEY]) { this.recent = changes[this.RECENT_KEY].newValue || []; this.refreshRecent(); }
         if (area === 'local' && changes[this.LATER_KEY]) { this.mine = changes[this.LATER_KEY].newValue || []; this.refreshMine(); }
         if (area === 'local' && changes[this.PAST_KEY]) this.replaceWatched(changes[this.PAST_KEY].newValue || []);
       });
@@ -123,9 +130,11 @@ ANM.YTFocus = {
   onSettings(next) {
     const before = this.settings;
     this.settings = next;
-    const looks = before.theme !== next.theme || before.ytFocusTheme !== next.ytFocusTheme || before.ytPageBg !== next.ytPageBg;
+    const looks = before.theme !== next.theme || before.ytFocusTheme !== next.ytFocusTheme || before.ytPageBg !== next.ytPageBg || before.ytCommentInk !== next.ytCommentInk ||
+      before.ytTextSize !== next.ytTextSize || before.ytCommentSize !== next.ytCommentSize;
     if (looks && this.root) this.applyTheme();
     if (this.root) ANM.applyCardLook(this.wrap, next);
+    if (this.reelRun) this.reelRun.playbackRate = ANM.sizeOf(ANM.COMMENT_SPEEDS, next.ytCommentSpeed)[2];
     if (looks && this.bar) this.applyBarTheme();
     if (this.bar && before.ytBarStay !== next.ytBarStay) { this.bar.classList.remove('open'); this.setTucked(false); this.startTuckTimer(); }
     if (this.root && JSON.stringify(ANM.focusChips(before)) !== JSON.stringify(ANM.focusChips(next))) this.renderChips();
@@ -133,6 +142,7 @@ ANM.YTFocus = {
     if (before.ytFocusUploaded !== next.ytFocusUploaded) this.applyWhen(ANM.focusUploaded(next.ytFocusUploaded).id);
     if (before.ytFocusMode !== next.ytFocusMode || before.ytStrict !== next.ytStrict) this.peek = false;
     this.route({ settingsChanged: true, before });
+    if (this.bar && before.ytCommentStyle !== next.ytCommentStyle) this.placeSides(); // the other margin opens them now
   },
 
   route(opts = {}) {
@@ -168,19 +178,24 @@ ANM.YTFocus = {
     if (video !== this.commentsVideo) { this.commentsVideo = video; this.commentsOpen = false; } // each video starts calm
     if (this.strictKind() && !this.peek) this.fullPage = false;
     const want = !!(s.ytFocusOn && (s.ytFocusCleanPlayer || (this.strictKind() && !this.peek)));
-    const theme = ANM.focusTheme(s), bg = theme.colors.bg, ink = theme.colors.muted;
-    try { localStorage.setItem(this.PLAYER_HINT_KEY, JSON.stringify({ on: want, bg, ink })); } catch (e) {}
+    const bg = this.pageColour(), ink = ANM.themeOn(ANM.focusTheme(s), bg).colors.muted, gutter = this.chatStyle() === 'ticker' ? 'max(120px, 10vw)' : 'max(180px, 13.6vw)';
+    try { localStorage.setItem(this.PLAYER_HINT_KEY, JSON.stringify({ on: want, bg, ink, gutter, quiet: !!(s.ytFocusOn && !s.ytFocusComments) })); } catch (e) {}
     const fullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
     const on = want && watch && !this.fullPage && !fullscreen;
     const was = html.hasAttribute('data-anm-focus-player');
     if (!s.ytFocusComments) this.commentsOpen = false;
+    if (on && this.wasWatch === false) html.removeAttribute('data-anm-fp-ready'); // came here without a page load: cover the rearranging too
+    this.wasWatch = watch;
     html.toggleAttribute('data-anm-focus-player', on);
     this.pageBg = ''; // looked at again below, now that the colours are set
     this.layoutComments(on);
     if (on) { html.style.setProperty('--anm-fp-bg', bg); html.style.setProperty('--anm-fp-ink', ink); this.whenPlayerReady(); }
     else html.setAttribute('data-anm-fp-ready', ''); // nothing to wait for (and never hide the page)
+    // Room for the comments, the same at every text size and there from the start, so opening them moves nothing.
+    const wider = html.style.getPropertyValue('--anm-fp-gutter') !== gutter;
+    if (wider) html.style.setProperty('--anm-fp-gutter', gutter);
     // The player sizes itself on window resize; nudge it after the layout changes.
-    if (was !== on) [60, 400].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
+    if (was !== on || (on && wider)) [60, 400].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
     if (want && watch && !fullscreen) this.showBar();
     else this.hideBar();
   },
@@ -224,8 +239,7 @@ ANM.YTFocus = {
   // The comments' colours: readable on whatever the page's background really is, or your own text colour.
   paintComments() {
     if (!this.talk) return;
-    const c = { ...this.screenTheme().colors }, own = this.settings.ytCommentInk;
-    if (ANM.isHex(own)) { c.ink = own; c.muted = ANM.mixHex(own, c.bg, 0.3); }
+    const c = this.screenTheme().colors;
     this.talk.style.setProperty('--tk-ink', c.ink);
     this.talk.style.setProperty('--tk-muted', c.muted);
   },
@@ -234,8 +248,20 @@ ANM.YTFocus = {
   // mode, tests of new layouts) or another extension can put a different one there, and dark text on
   // a dark page can't be read.
   screenTheme() {
+    const look = ANM.focusTheme(this.settings), bg = this.pageBg || this.pageColour(), theme = ANM.themeOn(look, bg), own = this.settings.ytCommentInk;
+    // Your own text colour, unless it was picked for another background and can't be read on this one.
+    if (!ANM.isHex(own) || (bg !== look.colors.bg.toLowerCase() && ANM.contrast(own, bg) < 3)) return theme;
+    return { ...theme, colors: { ...theme.colors, ink: own, muted: ANM.mixHex(own, bg, 0.3) } };
+  },
+
+  // The look for the Focus pages, dark when YouTube is.
+  pageTheme() { return ANM.themeOn(ANM.focusTheme(this.settings), this.pageColour()); },
+
+  // The colour of Focus pages and behind a video: the look's, or your own. With YouTube in dark mode, a light look turns dark.
+  pageColour() {
     const theme = ANM.focusTheme(this.settings);
-    return this.pageBg ? ANM.themeOn(theme, this.pageBg) : theme;
+    const dark = document.documentElement.hasAttribute('dark') && !ANM.isHex(this.settings.ytPageBg) && !ANM.isDarkTheme(theme);
+    return (dark ? '#0f0f0f' : theme.colors.bg).toLowerCase();
   },
 
   // Looks at what's painted beside the video. Anything of YouTube's covering the page there is made
@@ -247,6 +273,7 @@ ANM.YTFocus = {
       const m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
       return m && (m.length < 4 || +m[3] > 0.5) ? '#' + m.slice(0, 3).map((v) => Math.round(+v).toString(16).padStart(2, '0')).join('') : '';
     };
+    if (html.style.getPropertyValue('--anm-fp-bg') !== this.pageColour()) html.style.setProperty('--anm-fp-bg', this.pageColour()); // YouTube went dark or light
     const root = [html, document.body];
     for (const [x, y] of [[6, 30], [6, window.innerHeight - 30]]) {
       for (const el of document.elementsFromPoint(x, y)) {
@@ -254,18 +281,22 @@ ANM.YTFocus = {
         if (el.offsetWidth > window.innerWidth * 0.5 && solid(el)) el.setAttribute('data-anm-fp-clear', '');
       }
     }
-    const bg = solid(document.body) || solid(html);
+    // What shows is the page's own colour, unless the body really covers it (YouTube's body can have no height).
+    const bg = (document.body.getBoundingClientRect().height >= window.innerHeight && solid(document.body)) || solid(html) || solid(document.body);
     if (!bg || bg === this.pageBg) return;
     this.pageBg = bg;
     this.applyBarTheme();
     if (this.commentsOpen) this.paintComments();
   },
 
-  // A click right of the video but not on the comments closes them, the way a click there opened them.
+  // A click in the comments' margin (right of the video, or under it for the moving line) but not on them
+  // closes them, the way a click there opened them.
   clickBeside(e) {
     if (!this.barShown || !e.isTrusted || e.button || !document.documentElement.hasAttribute('data-anm-fp-comments')) return;
     const p = document.querySelector('ytd-watch-flexy #movie_player'), c = this.talk && this.talk.getBoundingClientRect();
-    if (!p || !c || e.clientX <= p.getBoundingClientRect().right) return;
+    if (!p || !c) return;
+    const v = p.getBoundingClientRect();
+    if (this.chatStyle() === 'ticker' ? e.clientY <= v.bottom || e.clientX < v.left - 8 : e.clientX <= v.right) return;
     if (e.clientX >= c.left && e.clientX <= c.right && e.clientY >= c.top && e.clientY <= c.bottom) return;
     // Not for buttons, pinned apps, or YouTube's menus and dialogs (or a click that only closes one).
     if (e.composedPath().some((n) => n.matches && n.matches('button, a, .talk, anm-apps-dock, ytd-comments, ytd-popup-container, tp-yt-iron-dropdown, tp-yt-paper-dialog'))) return;
@@ -310,17 +341,26 @@ ANM.YTFocus = {
     const html = document.documentElement;
     if (html.hasAttribute('data-anm-fp-ready')) return;
     const started = Date.now();
+    let found = 0, last = '', since = started, nudged = 0;
     clearInterval(this.readyTimer);
     const check = () => {
-      const p = document.querySelector('ytd-watch-flexy #movie_player');
-      const r = p && p.getBoundingClientRect();
-      if ((r && r.width > 100 && r.height > 60) || Date.now() - started > 5000) {
+      const p = document.querySelector('ytd-watch-flexy #movie_player'), v = p && p.querySelector('video');
+      const r = p && p.getBoundingClientRect(), i = v && v.getBoundingClientRect(), seen = !!(r && r.width > 100 && r.height > 60);
+      if (seen && !found) found = Date.now();
+      // YouTube first draws the picture small, in the player's top left corner. Wait until it fills the player
+      // (from side to side, or top to bottom) and nothing has moved for a moment.
+      // Its shape is only known once the video itself starts to arrive (given up on after a second and a half).
+      const known = !!(v && v.videoWidth) || (found && Date.now() - found > 1500);
+      const fits = seen && known && i && i.width > 60 && Math.abs(i.left + i.width / 2 - r.left - r.width / 2) < 3 && (Math.abs(i.width - r.width) < 4 || Math.abs(i.height - r.height) < 4);
+      const now = seen ? [r.left, r.top, r.width, r.height, i ? i.width : 0, i ? i.height : 0].map(Math.round).join() : '';
+      if (now !== last || !fits) { last = now; since = Date.now(); }
+      if (seen && known && !fits && Date.now() - nudged > 200) { nudged = Date.now(); window.dispatchEvent(new Event('resize')); } // it measures itself again on this
+      if ((fits && Date.now() - since >= 180) || (found && Date.now() - found > 2500) || Date.now() - started > 5000) {
         clearInterval(this.readyTimer);
-        window.dispatchEvent(new Event('resize'));
-        setTimeout(() => html.setAttribute('data-anm-fp-ready', ''), 40); // let the player take its new size first
+        html.setAttribute('data-anm-fp-ready', '');
       }
     };
-    this.readyTimer = setInterval(check, 80);
+    this.readyTimer = setInterval(check, 50);
     check();
   },
 
@@ -365,7 +405,10 @@ ANM.YTFocus = {
     const set = (k, v) => this.bar.style.setProperty(k, v);
     set('--left', left + 'px');
     set('--right', right + 'px');
-    this.bar.classList.toggle('slim', right < 72); // no room for "Comments" lying flat
+    set('--top', (seen ? Math.max(0, Math.round(r.top)) : 64) + 'px');
+    set('--under', (seen ? Math.max(0, Math.round(window.innerHeight - r.bottom)) : 32) + 'px');
+    this.bar.classList.toggle('under', this.chatStyle() === 'ticker');
+    this.bar.classList.toggle('slim', this.chatStyle() !== 'ticker' && right < 72 * ANM.sizeOf(ANM.TEXT_SIZES, this.settings.ytTextSize)[2]); // no room for "Comments" lying flat
     // In a narrow window the comments open under the video, where "Back" would cover them: it stops above them.
     this.placeChat();
     const c = document.documentElement.hasAttribute('data-anm-fp-low') && this.talk && !this.talk.hidden && this.talk.getBoundingClientRect();
@@ -410,14 +453,14 @@ ANM.YTFocus = {
       back.addEventListener('click', () => { location.href = '/'; });
       for (const side of root.querySelectorAll('.side')) side.addEventListener('pointerenter', () => this.placeSides());
       // The words show wherever the pointer is beside the video, over your pinned apps too.
-      const near = (x) => {
-        const w = document.documentElement.clientWidth;
-        const L = x !== null && x < root.querySelector('.back').offsetWidth, R = x !== null && x > w - root.querySelector('.chat').offsetWidth;
+      const near = (x, y) => {
+        const w = document.documentElement.clientWidth, chat = root.querySelector('.chat');
+        const L = x !== null && x < root.querySelector('.back').offsetWidth, R = x !== null && !L && !chat.hidden && (this.chatStyle() === 'ticker' ? y > window.innerHeight - chat.offsetHeight : x > w - chat.offsetWidth);
         if ((L || R) && !this.bar.matches('.near-left, .near-right')) this.placeSides();
         this.bar.classList.toggle('near-left', L);
         this.bar.classList.toggle('near-right', R);
       };
-      window.addEventListener('pointermove', (e) => { if (this.barShown) near(e.clientX); }, { capture: true, passive: true });
+      window.addEventListener('pointermove', (e) => { if (this.barShown) near(e.clientX, e.clientY); }, { capture: true, passive: true });
       document.documentElement.addEventListener('pointerleave', () => near(null));
       window.addEventListener('resize', () => this.placeSides());
       root.querySelector('.full').addEventListener('click', () => { this.fullPage = true; this.routePlayer(); });
@@ -449,7 +492,7 @@ ANM.YTFocus = {
   },
 
   applyBarTheme() {
-    this.bar.setAttribute('style', ANM.themeVars(this.screenTheme()) + (this.barShown ? '' : 'display:none;'));
+    this.bar.setAttribute('style', ANM.themeVars(this.screenTheme()) + ANM.textVars(this.settings) + (this.barShown ? '' : 'display:none;'));
     this.placeSides();
   },
 
@@ -499,6 +542,7 @@ ANM.YTFocus = {
     save.setAttribute('aria-label', save.title);
     put.title = later ? 'Remove from your Focus Watch later list' : 'Add to your Focus Watch later list';
     put.setAttribute('aria-label', put.title);
+    this.bar.classList.toggle('under', this.chatStyle() === 'ticker');
     r.querySelector('.chat').hidden = !this.settings.ytFocusComments || !!this.commentsOpen;
     const talk = this.commentsHost(); // (also starts watching for the section to appear)
     if (this.commentsOpen && talk !== this.chatEl) this.layoutComments(document.documentElement.hasAttribute('data-anm-focus-player'));
@@ -565,6 +609,39 @@ ANM.YTFocus = {
     });
   },
 
+  // The Watched tab: the last few videos, newest first. Older ones are dropped, not kept anywhere.
+  async addRecent(id) {
+    if (!this.settings.ytFocusOn || (typeof chrome !== 'undefined' && chrome.extension && chrome.extension.inIncognitoContext)) return;
+    const info = this.watchInfo();
+    if (info.id !== id || !info.title) return;
+    const v = { id, href: '/watch?v=' + id, title: info.title, channel: info.channel, meta: '', length: this.playerLength() };
+    await this.oneAtATime(async () => {
+      this.recent = [v, ...(await this.readLocal(this.RECENT_KEY, [])).filter((x) => x.id !== id)].slice(0, this.RECENT_MAX);
+      await this.writeLocal(this.RECENT_KEY, this.recent);
+    });
+    this.refreshRecent();
+  },
+
+  refreshRecent() {
+    if (this.root && this.visible && this.mode === 'recent') this.renderRecent();
+  },
+
+  renderRecent() {
+    const sec = this.$('.recent'), grid = sec.querySelector('.grid'), list = this.recent, n = list.length;
+    grid.style.setProperty('--cols', 4);
+    grid.replaceChildren(...list.map((v, i) => this.card(v, i, false, { recent: true })));
+    sec.querySelector('.sub').textContent = n > 1 ? `The last ${n} videos you watched, newest first` : n ? 'The last video you watched' : '';
+    sec.querySelector('.saved-actions').hidden = !n;
+    sec.querySelector('.status').textContent = n ? '' : `Nothing here yet. The last ${this.RECENT_MAX} videos you watch show up here.`;
+  },
+
+  async clearRecent() {
+    const was = this.recent;
+    const put = async (list) => { this.recent = list; await this.oneAtATime(() => this.writeLocal(this.RECENT_KEY, list)); this.refreshRecent(); };
+    await put([]);
+    this.showToast('Cleared.', () => put(was));
+  },
+
   // Everything not to suggest again: watched, skipped, or already shown by roulette (in any tab).
   async pastIds() {
     const [past, roulette] = await Promise.all([this.loadPast(), this.loadRoulette()]);
@@ -587,6 +664,7 @@ ANM.YTFocus = {
       if (done || !id || (e.type !== 'ended' && played < this.WATCHED_SECONDS * 1000)) return;
       done = true;
       this.addPast([id]);
+      this.addRecent(id);
     };
     document.addEventListener('timeupdate', onPlay, true);
     document.addEventListener('ended', onPlay, true);
@@ -662,7 +740,7 @@ ANM.YTFocus = {
       root.querySelector('.scrim').addEventListener('click', () => this.cancelEndRing());
       document.documentElement.appendChild(this.endHost);
     }
-    this.endHost.setAttribute('style', ANM.themeVars(ANM.focusTheme(this.settings)));
+    this.endHost.setAttribute('style', ANM.themeVars(this.pageTheme()) + ANM.textVars(this.settings));
     const kind = this.peek ? null : this.strictKind();
     this.endRoot.querySelector('.t').textContent = kind === 'one' ? "That's what you came for" : "That's the end of the video";
     this.endRoot.querySelector('.where').textContent = kind === 'one' ? 'Wrapping up' : kind === 'list' ? 'Back to your list' : 'Back to Focus search';
@@ -721,8 +799,9 @@ ANM.YTFocus = {
     // Coming back after a video ended: open on Search this time.
     try {
       const open = sessionStorage.getItem(this.OPEN_KEY);
-      if (open) { sessionStorage.removeItem(this.OPEN_KEY); if (page === 'home') mode = open; }
+      if (open) { sessionStorage.removeItem(this.OPEN_KEY); if (page === 'home') { mode = open; this.recentOpen = open === 'recent'; } }
     } catch (e) {}
+    if (this.recentOpen && page === 'home') mode = 'recent'; // a quick look back: Focus still opens on the tab you picked
     mode = this.strictMode(mode);
     this.mode = mode;
     this.wrap.dataset.mode = mode;
@@ -736,6 +815,8 @@ ANM.YTFocus = {
       this.paintStrict();
     } else if (mode === 'saved') {
       this.renderSaved();
+    } else if (mode === 'recent') {
+      this.renderRecent();
     } else if (mode === 'later') {
       this.openLater();
     } else if (mode === 'search') {
@@ -782,18 +863,19 @@ ANM.YTFocus = {
           <div class="brand"><span class="art"></span><b>YouTube Focus</b></div>
           <div class="seg" role="radiogroup" aria-label="Focus style">
             <div class="seg-main">
-              <button type="button" role="radio" data-mode="search">🔎 Search</button>
-              <button type="button" role="radio" data-mode="roulette">🎲 Roulette</button>
+              <button type="button" role="radio" data-mode="search">${this.icon('search')}Search</button>
+              <button type="button" role="radio" data-mode="roulette">${this.icon('dice')}Roulette</button>
             </div>
             <div class="seg-lists">
-              <button type="button" role="radio" data-mode="later">🕒 Watch later</button>
-              <button type="button" role="radio" data-mode="saved">⭐ Saved</button>
+              <button type="button" role="radio" data-mode="later">${this.icon('clock')}Watch later</button>
+              <button type="button" role="radio" data-mode="saved">${this.icon('star')}Saved</button>
+              <button type="button" role="radio" data-mode="recent">${this.icon('eye')}Watched</button>
             </div>
           </div>
           <div class="links">
             <span class="clock" hidden></span>
             <button type="button" class="link peek-btn" title="Show regular YouTube for now (the 🎯 Focus button brings this back)">Regular YouTube</button>
-            <button type="button" class="link gear" title="Focus settings" aria-label="Focus settings">⚙︎</button>
+            <button type="button" class="link gear" title="Focus settings" aria-label="Focus settings">${this.icon('sliders')}</button>
           </div>
         </header>
 
@@ -801,10 +883,11 @@ ANM.YTFocus = {
           <section class="search" aria-label="Search">
             <h1 class="hello">What do you want to put on?</h1>
             <form class="bar" role="search">
+              ${this.icon('search')}
               <input class="q" type="text" name="q" autocomplete="off" spellcheck="false" enterkeyhint="search"
                 aria-label="Search YouTube" placeholder="Search YouTube">
               <button type="button" class="clear" aria-label="Clear search" title="Clear (Esc)" hidden>×</button>
-              <button type="submit" class="go">Search</button>
+              <button type="submit" class="go" aria-label="Search" title="Search">${this.icon('arrow')}</button>
             </form>
             <div class="chips" role="group" aria-label="Categories"></div>
             <div class="when" role="radiogroup" aria-label="Uploaded"></div>
@@ -814,7 +897,6 @@ ANM.YTFocus = {
           </section>
 
           <section class="roulette" aria-label="Video roulette">
-            <h1 class="hello">Video roulette</h1>
             <p class="sub"></p>
             <div class="grid"></div>
             <p class="status" role="status"></p>
@@ -830,8 +912,16 @@ ANM.YTFocus = {
 ${this.FIT_HTML}
             <div class="saved-actions">
               <button type="button" class="btn solid play-all">▶ Play all</button>
-              <button type="button" class="btn soft shuffle">🔀 Shuffle</button>
+              <button type="button" class="btn soft shuffle">${this.icon('shuffle')}Shuffle</button>
             </div>
+            <div class="grid"></div>
+            <p class="status" role="status"></p>
+          </section>
+
+          <section class="recent" aria-label="Watched">
+            <h1 class="hello">Watched</h1>
+            <p class="sub"></p>
+            <div class="saved-actions"><button type="button" class="btn soft recent-clear">Clear</button></div>
             <div class="grid"></div>
             <p class="status" role="status"></p>
           </section>
@@ -846,7 +936,7 @@ ${this.FIT_HTML}
 ${this.FIT_HTML}
             <div class="saved-actions">
               <button type="button" class="btn solid later-play">▶ Play all</button>
-              <button type="button" class="btn soft later-shuffle">🔀 Shuffle</button>
+              <button type="button" class="btn soft later-shuffle">${this.icon('shuffle')}Shuffle</button>
               <button type="button" class="btn soft later-clear" hidden></button>
               <a class="btn soft later-edit" href="/playlist?list=WL" title="Remove or reorder videos on YouTube's own page">Edit on YouTube</a>
             </div>
@@ -880,6 +970,7 @@ ${this.FIT_HTML}
     this.$('.play-all').addEventListener('click', () => this.playSaved(false));
     this.$('.shuffle').addEventListener('click', () => this.playSaved(true));
     this.root.querySelectorAll('.src button').forEach((b) => b.addEventListener('click', () => this.pickLaterSource(b.dataset.src)));
+    this.$('.recent-clear').addEventListener('click', () => this.clearRecent());
     this.$('.later-clear').addEventListener('click', () => this.clearWatchedMine());
     this.$('.later-play').addEventListener('click', () => this.playLater(false));
     this.$('.later-shuffle').addEventListener('click', () => this.playLater(true));
@@ -891,9 +982,15 @@ ${this.FIT_HTML}
   },
 
   applyTheme() {
-    const theme = ANM.focusTheme(this.settings);
-    this.host.setAttribute('style', ANM.themeVars(theme) + (this.host.style.display === 'none' ? 'display:none;' : ''));
+    const theme = this.pageTheme();
+    // YouTube can go dark or light while this is open (its own switch, or the computer's evening setting).
+    if (!this.darkWatch) {
+      this.darkWatch = new MutationObserver(() => this.applyTheme());
+      this.darkWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
+    }
+    this.host.setAttribute('style', ANM.themeVars(theme) + ANM.textVars(this.settings) + (this.host.style.display === 'none' ? 'display:none;' : ''));
     this.wrap.classList.toggle('dark', ANM.isDarkTheme(theme));
+    this.wrap.classList.toggle('plain', !theme.mascot);
     document.documentElement.style.setProperty('--anm-fp-bg', theme.colors.bg);
     const art = this.$('.art');
     try { art.innerHTML = ANM.mascotHTML(theme, 'head'); } catch (e) { art.textContent = ''; }
@@ -910,6 +1007,13 @@ ${this.FIT_HTML}
       this.fitOrder = null;
       this.writeStrict({ listTab: mode });
       this.show(this.page);
+      return;
+    }
+    this.recentOpen = mode === 'recent';
+    if (this.recentOpen) {
+      if (this.page !== 'results') { this.show(this.page); return; }
+      try { sessionStorage.setItem(this.OPEN_KEY, 'recent'); } catch (e) {}
+      location.href = '/';
       return;
     }
     if (mode !== 'search' && this.page === 'results') {
@@ -947,13 +1051,13 @@ ${this.FIT_HTML}
     v = { ...v, href: ANM.ytIsMix(v) ? v.href : ANM.ytWithoutRadio(v.href, v.id) };
     a.innerHTML = `
       <a class="thumb" href="${esc(v.href)}" tabindex="-1" aria-hidden="true">
-        <img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(big || !v.thumb ? this.thumbURL(v, big) : v.thumb)}">
+        <img alt="" loading="lazy" decoding="sync" referrerpolicy="no-referrer" src="${esc(big || !v.thumb ? this.thumbURL(v, big) : v.thumb)}">
         ${v.length ? `<span class="len${/live/i.test(v.length) ? ' live' : ''}">${esc(v.length)}</span>` : ''}
       </a>
       <div class="acts">
         <button type="button" class="put" data-id="${esc(v.id)}" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 5.8V10l2.9 1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="star" data-id="${esc(v.id)}" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.4l2.35 4.76 5.25.77-3.8 3.7.9 5.23L10 14.4l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
-        ${ch && !opts.saved && !opts.later ? `<button type="button" class="nope" title="Don't suggest ${esc(ch)} again" aria-label="Don't suggest videos from ${esc(ch)} again">
+        ${ch && !opts.saved && !opts.later && !opts.recent ? `<button type="button" class="nope" title="Don't suggest ${esc(ch)} again" aria-label="Don't suggest videos from ${esc(ch)} again">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>` : ''}
       </div>
@@ -1774,6 +1878,7 @@ ${this.FIT_HTML}
     st.spins.push(Date.now());
     st.current = picks;
     await this.saveRoulette(st, picks);
+    this.dealNext = true;
     this.renderRoulette();
   },
 
@@ -1901,18 +2006,27 @@ ${this.FIT_HTML}
   renderRoulette(loading = 0, keep = 0) {
     if (!this.root || !this.roulette) return;
     const st = this.roulette, n = this.count();
+    if (this.rouletteBusy && !loading) loading = Math.max(0, n - st.current.length); // drawn again while videos are still on their way
     const sec = this.$('.roulette'), grid = sec.querySelector('.grid');
     grid.style.setProperty('--cols', this.colsFor(n));
     grid.style.setProperty('--small', n <= 5 ? n : Math.ceil(n / 2));
     grid.classList.toggle('solo', n === 1);
-    const busyAll = loading >= n;
-    grid.innerHTML = '';
-    if (!busyAll) st.current.slice(0, n).forEach((v, i) => {
+    const busyAll = loading >= n, dealt = this.dealNext;
+    this.dealNext = false;
+    // The same videos as before (opening this tab again, say): leave them alone, so nothing flickers.
+    const now = JSON.stringify([n, loading, this.settings.ytThumbSize, busyAll ? [] : st.current.slice(0, n).map((v) => v.id)]);
+    const same = now === this.rouletteDrawn && grid.children.length > 0;
+    this.rouletteDrawn = now;
+    if (!same) grid.innerHTML = '';
+    if (!same && !busyAll) st.current.slice(0, n).forEach((v, i) => {
       const c = this.card(v, i, n <= 2);
-      if (i < keep) c.classList.add('still');
+      if (dealt && i >= keep) {
+        c.classList.add('deal');
+        c.addEventListener('animationend', () => c.classList.remove('deal'), { once: true }); // or it would play again with the tab
+      }
       grid.appendChild(c);
     });
-    if (loading) {
+    if (!same && loading) {
       const ghosts = document.createElement('div');
       this.placeholders(ghosts, loading);
       [...ghosts.children].forEach((g, i) => { g.style.setProperty('--i', (busyAll ? 0 : st.current.length) + i); grid.appendChild(g); });
@@ -1977,15 +2091,17 @@ ${this.FIT_HTML}
 
       /* Until the player is there, just the calm background and a small spinner (no flash of YouTube's page). */
       html[data-anm-focus-player]:not([data-anm-fp-ready]) body { opacity: 0 !important; }
+      html[data-anm-focus-player]:not([data-anm-fp-ready]) anm-yt-focus-bar { opacity: 0 !important; } /* the title finds its place first */
       html[data-anm-focus-player][data-anm-fp-ready] body { transition: opacity .3s ease; } /* fade in only; hiding is instant */
       html[data-anm-focus-player]:not([data-anm-fp-ready])::after {
         content: ""; position: fixed; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
         border: 3px solid color-mix(in srgb, var(--anm-fp-ink, #a5808f) 25%, transparent); border-top-color: var(--anm-fp-ink, #a5808f);
-        animation: anm-fp-spin .8s linear infinite; z-index: 2147481000; }
+        animation: anm-fp-spin .8s linear infinite, anm-fp-wait .3s ease 1.2s both; z-index: 2147481000; } /* only if it takes a while */
+      @keyframes anm-fp-wait { from { opacity: 0; } }
       @keyframes anm-fp-spin { to { transform: rotate(360deg); } }
 
       /* The clean player: only the video, framed on a calm page; the Focus bar sits above it. */
-      html[data-anm-focus-player], html[data-anm-focus-player] body { background: var(--anm-fp-bg, #fff4f8) !important; }
+      html[data-anm-focus-player]:not(#anm), html[data-anm-focus-player]:not(#anm) body { background: var(--anm-fp-bg, #fff4f8) !important; }
       /* YouTube's ambient glow (a blurred copy of the video behind the player) reaches past the window, which let the
          page scroll sideways. Without it the page is one calm colour. (On body: that's where YouTube sets its scrolling.) */
       html[data-anm-focus-player] :is([id^="cinematics"], #frosted-glass) { display: none !important; }
@@ -1996,15 +2112,19 @@ ${this.FIT_HTML}
       html[data-anm-focus-player] ytd-watch-flexy #secondary,
       html[data-anm-focus-player] ytd-watch-flexy #below,
       html[data-anm-focus-player] ytd-watch-flexy #panels,
+      html[data-anm-focus-player] ytd-watch-flexy #fixed-side-menu,
       html[data-anm-focus-player] tp-yt-paper-dialog:has(yt-mealbar-promo-renderer),
       html[data-anm-focus-player] tp-yt-paper-dialog:has(ytd-mealbar-promo-renderer) { display: none !important; }
       html[data-anm-focus-player] ytd-app, html[data-anm-focus-player] ytd-page-manager,
       html[data-anm-focus-player] ytd-watch-flexy, html[data-anm-focus-player] ytd-watch-flexy #columns { background: transparent !important; }
+      /* A layout YouTube is trying out keeps a strip of buttons on the right, and room for it. */
+      html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]), html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #columns { margin-left: 0 !important; margin-right: 0 !important; padding-right: 0 !important; width: 100% !important; max-width: none !important; }
+      html[data-anm-focus-player] ytd-watch-flexy:not(#anm) #columns::after { content: none !important; display: none !important; }
       html[data-anm-focus-player] ytd-page-manager { margin-top: 0 !important; margin-left: 0 !important; }
       /* The player sits centred in the window, with room for the bar above it, so it stays put when the bar fades. */
       html[data-anm-focus-player] { --anm-fp-top: 0px; --anm-fp-side: 0px; --anm-fp-pad: 80px; --anm-fp-room: calc(100vh - 136px); }
       /* Room either side for "Back" and "Comments". */
-      html[data-anm-focus-player]:not([data-anm-no-comments]) { --anm-fp-pad: max(120px, 10vw); } /* enough margin to read comments in */
+      html[data-anm-focus-player]:not([data-anm-no-comments]) { --anm-fp-pad: var(--anm-fp-gutter, max(120px, 10vw)); } /* enough margin to read comments in */
       @media (max-width: 900px) { html[data-anm-focus-player]:not(#anm) { --anm-fp-pad: 32px; } }
       html[data-anm-focus-player] [data-anm-fp-clear] { background: transparent !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #columns {
@@ -2048,6 +2168,21 @@ ${this.FIT_HTML}
     (document.head || document.documentElement).appendChild(style);
   },
 
+  // Thin line icons, in the text's colour and size.
+  icon(name) {
+    const d = {
+      search: '<circle cx="8.8" cy="8.8" r="5.6"/><path d="M13 13l4 4"/>',
+      dice: '<rect x="3" y="3" width="14" height="14" rx="3.6"/><path d="M7 7h.01M13 7h.01M10 10h.01M7 13h.01M13 13h.01" stroke-width="2.2"/>',
+      clock: '<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.700 1.700"/>',
+      star: '<path d="M10 2.800l2.200 4.500 5 .7-3.600 3.500.85 4.900L10 14.100l-4.450 2.300.85-4.900L2.800 8l5-.7z"/>',
+      eye: '<path d="M1.800 10S4.800 4.600 10 4.600 18.200 10 18.200 10 15.200 15.400 10 15.400 1.800 10 1.800 10z"/><circle cx="10" cy="10" r="2.400"/>',
+      sliders: '<path d="M3 6.500h7.500M14.500 6.500H17M3 13.500h2.500M9.500 13.500H17"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>',
+      arrow: '<path d="M4 10h12M11 5l5 5-5 5"/>',
+      shuffle: '<path d="M2.500 6h2.700c4.600 0 5 8 9.600 8h2.200M2.500 14h2.700c1.600 0 2.700-1 3.600-2.300M11.200 8.300C12.100 7 13.200 6 14.800 6H17M15 3.800L17.200 6 15 8.200M15 11.800l2.200 2.200-2.200 2.200"/>'
+    }[name];
+    return `<svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  },
+
   CSS: `
     :host { all: initial; position: fixed; inset: 0; z-index: 2147483000; display: block; overflow: hidden auto;
       overscroll-behavior: contain; background: var(--anm-bg); color: var(--anm-ink); font-family: var(--anm-font);
@@ -2060,46 +2195,51 @@ ${this.FIT_HTML}
     .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 28px 80px; min-height: 100%; }
 
     .top { display: flex; align-items: flex-start; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; flex: 1; min-width: 0; min-height: 46px; }
-    .brand b { font-weight: 750; letter-spacing: .01em; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: calc(15px * var(--tx, 1)); flex: 1; min-width: 0; min-height: 46px; }
+    .brand b { font-weight: 650; letter-spacing: -.01em; }
+    .ic { width: 1.2em; height: 1.2em; flex: none; display: block; }
     .art { width: 34px; height: 34px; display: grid; place-items: center; color: var(--anm-accent); flex: none; }
     .art img, .art svg, .art .anm-mascot { width: 34px; height: 34px; display: block; object-fit: contain; }
     /* Search and Roulette, with your two lists smaller underneath. */
     .seg { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    .seg-main, .seg-lists { display: flex; justify-content: center; gap: 8px; }
-    .seg-lists { gap: 4px; }
-    .seg button { all: unset; box-sizing: border-box; cursor: pointer; word-spacing: 2px; border-radius: 999px; white-space: nowrap; text-align: center; color: var(--anm-muted);
+    .seg-main, .seg-lists { display: flex; justify-content: center; gap: 4px; }
+    .seg-main { padding: 4px; border-radius: 999px; background: var(--anm-soft); }
+    .seg button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: .5em; border-radius: 999px; white-space: nowrap; text-align: center; color: var(--anm-muted);
       transition: background .15s ease, color .15s ease; }
-    .seg-main button { min-width: 156px; padding: 13px 28px; font: 700 17px/1.2 var(--anm-font); border: 1.5px solid var(--anm-border); }
-    .seg-lists button { padding: 6px 13px; font: 600 13px/1.2 var(--anm-font); }
+    .seg-main button { min-width: 148px; padding: 11px 26px; font: 600 calc(16px * var(--tx, 1))/1.2 var(--anm-font); letter-spacing: -.01em; }
+    .seg-lists button { padding: 7px 13px; font: 550 calc(13px * var(--tx, 1))/1.2 var(--anm-font); }
     .seg button:hover { color: var(--anm-ink); }
     .seg button[aria-checked="true"] { background: var(--anm-soft); color: var(--anm-ink); }
-    .seg-main button[aria-checked="true"] { border-color: var(--anm-soft); }
+    .seg-main button[aria-checked="true"] { background: var(--anm-surface); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 3px 10px rgba(0,0,0,.06); }
+    .dark .seg-main button[aria-checked="true"] { background: var(--anm-border); box-shadow: none; }
     .seg button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
     .links { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 46px; }
-    .link { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font: 600 13px/1.2 var(--anm-font); color: var(--anm-muted); }
+    .link { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font: 550 calc(13px * var(--tx, 1))/1.2 var(--anm-font); color: var(--anm-muted); }
     .link:hover { background: var(--anm-soft); color: var(--anm-ink); }
     .link:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
-    .gear { font-size: 17px; padding: 6px 10px; }
+    .gear { font-size: calc(16px * var(--tx, 1)); padding: 8px; }
 
     main { padding-top: 8px; }
     section { display: none; }
-    .wrap[data-mode="search"] .search, .wrap[data-mode="roulette"] .roulette, .wrap[data-mode="saved"] .saved, .wrap[data-mode="later"] .later { display: block; }
+    .wrap[data-mode="search"] .search, .wrap[data-mode="roulette"] .roulette, .wrap[data-mode="saved"] .saved, .wrap[data-mode="later"] .later, .wrap[data-mode="recent"] .recent { display: block; }
     .art:empty { display: none; }
-    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; margin: 18px auto 0; }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 780px; margin: 22px auto 0; }
     .chips[hidden] { display: none; }
-    .chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; font: 600 13.5px/1.2 var(--anm-font); color: var(--anm-ink);
-      background: var(--anm-surface); border: 1.5px solid var(--anm-border); transition: border-color .15s ease, background .15s ease; }
-    .chip:hover { border-color: var(--anm-accent); }
-    .chip[aria-pressed="true"] { background: var(--anm-accent); border-color: var(--anm-accent); color: var(--anm-accent-ink); }
+    .chip { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: 999px; font: 550 calc(13.5px * var(--tx, 1))/1.2 var(--anm-font); color: var(--anm-ink);
+      background: var(--anm-soft); transition: background .15s ease, color .15s ease; }
+    .chip:hover { background: var(--anm-border); }
+    /* The plain looks keep the little pictures quiet until you point at one. */
+    .plain .chip span { filter: grayscale(1); opacity: .75; transition: filter .15s ease, opacity .15s ease; }
+    .plain .chip:is(:hover, :focus-visible, [aria-pressed="true"]) span { filter: none; opacity: 1; }
+    .chip[aria-pressed="true"] { background: var(--anm-accent); color: var(--anm-accent-ink); }
     .chip:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
     .search.has-results .chips { margin-top: 14px; }
     .when { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; width: max-content; max-width: 100%;
-      margin: 14px auto 0; padding: 3px; background: var(--anm-soft); border-radius: 999px; }
-    .when-label { padding: 0 8px 0 10px; font: 650 12px/1.2 var(--anm-font); color: var(--anm-muted); }
-    .when button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; font: 600 12.5px/1.2 var(--anm-font); color: var(--anm-ink); }
-    .when button:hover { background: var(--anm-surface); }
-    .when button[aria-checked="true"] { background: var(--anm-accent); color: var(--anm-accent-ink); }
+      margin: 16px auto 0; }
+    .when-label { padding: 0 6px 0 10px; font: 500 calc(12px * var(--tx, 1))/1.2 var(--anm-font); color: var(--anm-muted); }
+    .when button { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; font: 500 calc(12.5px * var(--tx, 1))/1.2 var(--anm-font); color: var(--anm-muted); transition: background .15s ease, color .15s ease; }
+    .when button:hover { color: var(--anm-ink); }
+    .when button[aria-checked="true"] { background: var(--anm-soft); color: var(--anm-ink); font-weight: 650; }
     .when button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
     .search.has-results .when { margin-top: 12px; }
     @media (max-width: 560px) {
@@ -2107,62 +2247,67 @@ ${this.FIT_HTML}
       .when-label { display: none; }
       .when button { padding: 5px 9px; }
     }
-    .saved, .later { padding-top: 28px; }
+    .saved, .later, .recent { padding-top: 28px; }
     .saved-actions { display: flex; justify-content: center; gap: 10px; margin: -6px 0 26px; }
     .saved-actions[hidden] { display: none; }
-    .saved .grid, .later .grid { margin-top: 0; }
+    :is(.saved, .later, .recent) .grid { margin-top: 0; }
     .saved-actions { flex-wrap: wrap; }
     .saved-actions .btn[hidden] { display: none; }
     .btn.solid { background: var(--anm-accent); color: var(--anm-accent-ink); }
-    .hello { margin: 0 0 18px; font: 800 clamp(26px, 3.4vw, 38px)/1.15 var(--anm-font); text-align: center; letter-spacing: -.01em; }
-    .sub { margin: -8px 0 26px; text-align: center; color: var(--anm-muted); font-size: 15px; }
+    .hello { margin: 0 0 18px; font: 700 calc(clamp(22px, 2.4vw, 28px) * var(--tx, 1))/1.15 var(--anm-font); text-align: center; letter-spacing: -.02em; }
+    :is(.search, .gate) .hello { margin-bottom: 28px; font-size: calc(clamp(27px, 3.3vw, 40px) * var(--tx, 1)); font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
+    .sub { margin: -8px 0 26px; text-align: center; color: var(--anm-muted); font-size: calc(15px * var(--tx, 1)); }
 
     /* Search */
-    .search { padding-top: 16vh; transition: padding-top .35s ease; }
+    .search { padding-top: 17vh; transition: padding-top .35s ease; }
     .search.has-results { padding-top: 28px; }
     .search.has-results .hello { display: none; }
-    .bar { display: flex; gap: 8px; max-width: 640px; margin: 0 auto; padding: 6px; background: var(--anm-surface);
-      border: 2px solid var(--anm-border); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
-    .bar:focus-within { border-color: var(--anm-accent); box-shadow: 0 0 0 4px var(--anm-soft), 0 6px 24px rgba(0,0,0,.06); }
-    .q { all: unset; flex: 1; min-width: 0; padding: 10px 6px 10px 18px; font: 500 18px/1.3 var(--anm-font); color: var(--anm-ink); }
+    .bar { display: flex; align-items: center; gap: 8px; max-width: 640px; margin: 0 auto; padding: 7px; background: var(--anm-surface);
+      border: 1px solid var(--anm-border); border-radius: 999px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 36px rgba(0,0,0,.07); transition: border-color .2s ease, box-shadow .2s ease; }
+    .bar:focus-within { border-color: color-mix(in srgb, var(--anm-accent) 25%, var(--anm-border)); box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 16px 44px rgba(0,0,0,.11); }
+    .bar > .ic { margin-left: 16px; font-size: calc(17px * var(--tx, 1)); color: var(--anm-muted); }
+    .q { all: unset; flex: 1; min-width: 0; padding: 10px 6px; font: 450 calc(18px * var(--tx, 1))/1.3 var(--anm-font); color: var(--anm-ink); }
     .q::placeholder { color: var(--anm-muted); }
-    .go { all: unset; cursor: pointer; padding: 10px 22px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
-      font: 750 15px/1.3 var(--anm-font); }
+    .go { all: unset; cursor: pointer; flex: none; display: grid; place-items: center; width: calc(44px * var(--tx, 1)); height: calc(44px * var(--tx, 1)); border-radius: 50%; background: var(--anm-accent); color: var(--anm-accent-ink);
+      font-size: calc(16px * var(--tx, 1)); transition: transform .15s ease; }
+    .go:hover { transform: scale(1.05); }
     .clear { all: unset; cursor: pointer; flex: none; width: 34px; height: 34px; align-self: center; display: grid; place-items: center;
-      border-radius: 50%; color: var(--anm-muted); font: 400 24px/1 var(--anm-font); }
+      border-radius: 50%; color: var(--anm-muted); font: 400 calc(24px * var(--tx, 1))/1 var(--anm-font); }
     .clear:hover { background: var(--anm-soft); color: var(--anm-ink); }
     .clear:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
     .clear[hidden] { display: none; }
     .pager { display: flex; align-items: center; justify-content: center; gap: 14px; }
     .pager .sets { min-width: 84px; text-align: center; }
     .btn:disabled { opacity: .4; cursor: default; }
-    .btn.soft:disabled:hover { border-color: var(--anm-border); }
+    .btn.soft:disabled:hover { background: var(--anm-soft); }
     .go:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
-    .status { text-align: center; color: var(--anm-muted); font-size: 15px; margin: 18px 0 0; min-height: 1px; }
+    .status { text-align: center; color: var(--anm-muted); font-size: calc(15px * var(--tx, 1)); margin: 18px 0 0; min-height: 1px; }
     .status:empty { margin: 0; }
     .more { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 26px; }
-    .note { margin: 0; color: var(--anm-muted); font-size: 14px; text-align: center; }
-    .sets { color: var(--anm-muted); font-size: 12.5px; }
-    .btn { all: unset; cursor: pointer; padding: 10px 22px; border-radius: 999px; font: 700 14.5px/1.2 var(--anm-font); }
-    .btn.soft { background: var(--anm-soft); color: var(--anm-ink); border: 1.5px solid var(--anm-border); }
-    .btn.soft:hover { border-color: var(--anm-accent); }
+    .note { margin: 0; color: var(--anm-muted); font-size: calc(14px * var(--tx, 1)); text-align: center; }
+    .sets { color: var(--anm-muted); font-size: calc(12.5px * var(--tx, 1)); }
+    .btn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: .5em; padding: 10px 20px; border-radius: 999px; font: 600 calc(14px * var(--tx, 1))/1.2 var(--anm-font); }
+    .btn.soft { background: var(--anm-soft); color: var(--anm-ink); transition: background .15s ease; }
+    .btn.soft:hover { background: var(--anm-border); }
     .btn:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
 
     /* Cards */
     .grid { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 22px; margin-top: 28px; }
     .roulette .grid { margin-top: 0; }
     .grid.solo { max-width: min(640px, calc((100vh - 330px) * 16 / 9)); min-width: min(100%, 360px); margin-left: auto; margin-right: auto; }
-    .card { position: relative; min-width: 0; animation: deal .45s cubic-bezier(.2,.8,.3,1.2) both; animation-delay: calc(var(--i, 0) * 70ms); }
-    .card.still { animation: none; }
+    .card { position: relative; min-width: 0; }
+    .card.deal { animation: deal .35s ease-out both; animation-delay: calc(var(--i, 0) * 50ms); } /* a fresh spin */
     .card.leaving { transition: opacity .2s ease, transform .2s ease; opacity: 0; transform: scale(.94); }
-    @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+    @keyframes deal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
     .acts { position: absolute; z-index: 1; top: calc(8px + var(--card-pad, 0px)); right: calc(8px + var(--card-pad, 0px)); display: flex; gap: 6px; }
     .nope, .star, .put { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%;
-      display: grid; place-items: center; background: rgba(20,20,20,.55); color: #fff; opacity: .7;
+      display: grid; place-items: center; background: rgba(20,20,20,.55); color: #fff; opacity: 0;
       transition: opacity .15s ease, background .15s ease, transform .15s ease; backdrop-filter: blur(4px); }
     .nope svg, .star svg, .put svg { width: 17px; height: 17px; }
     .star svg { fill: none; }
     .card:hover .nope, .nope:focus-visible, .card:hover .star, .star:focus-visible, .star.on, .card:hover .put, .put:focus-visible, .put.on { opacity: 1; }
+    .acts:focus-within :is(.nope, .star, .put) { opacity: 1; }
+    @media (hover: none) { .nope, .star, .put { opacity: .8; } }
     .star:hover, .put:hover { background: rgba(20,20,20,.75); transform: scale(1.08); }
     /* On the list: a filled blue clock, the way a saved star fills in gold. */
     .put.on { color: #5cc4ff; }
@@ -2180,27 +2325,32 @@ ${this.FIT_HTML}
     .ghost .thumb { box-shadow: none; }
     .ghost .thumb, .bone { background: linear-gradient(90deg, var(--anm-soft) 0%, var(--anm-border) 50%, var(--anm-soft) 100%);
       background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
-    .ghost { animation: deal .3s ease both, none; }
     .bone { height: 14px; border-radius: 7px; margin-top: 12px; width: 90%; }
     .bone.short { width: 55%; margin-top: 8px; }
     @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
     /* Roulette */
-    .roulette { padding-top: 28px; }
+    /* Everything sits in the middle of the page (and scrolls as usual when it doesn't fit). */
+    .wrap[data-mode="roulette"] { display: flex; flex-direction: column; padding-bottom: 40px; }
+    .wrap[data-mode="roulette"] main { flex: 1; display: flex; flex-direction: column; }
+    .wrap[data-mode="roulette"] .roulette { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 16px 0 92px; } /* as much room below as the tabs take above */
+    .wrap[data-mode="roulette"] .roulette:has(.solo) { padding-bottom: 0; } /* one big video needs that room */
+    .roulette > * { width: 100%; }
+    .roulette .sub { margin-top: 0; }
     .hit-row { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 36px; }
-    .hit { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 14px; padding: 20px 52px; border-radius: 999px;
-      background: var(--anm-accent); color: var(--anm-accent-ink); font: 850 24px/1 var(--anm-font); letter-spacing: .01em;
-      box-shadow: 0 10px 0 -2px color-mix(in srgb, var(--anm-accent) 55%, #000 45%), 0 18px 30px rgba(0,0,0,.16);
+    .hit { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 12px; padding: 17px 44px; border-radius: 999px;
+      background: var(--anm-accent); color: var(--anm-accent-ink); font: 700 calc(20px * var(--tx, 1))/1 var(--anm-font); letter-spacing: -.01em;
+      box-shadow: 0 12px 30px rgba(0,0,0,.16);
       transition: transform .12s ease, box-shadow .12s ease, filter .15s ease; }
     .hit:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.04); }
-    .hit:active:not(:disabled) { transform: translateY(6px); box-shadow: 0 3px 0 -2px color-mix(in srgb, var(--anm-accent) 55%, #000 45%), 0 8px 14px rgba(0,0,0,.14); }
+    .hit:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 5px 14px rgba(0,0,0,.14); }
     .hit:focus-visible { outline: 4px solid var(--anm-accent); outline-offset: 6px; }
     .hit:disabled { cursor: default; }
     .hit.out { background: var(--anm-soft); color: var(--anm-muted); box-shadow: none; border: 2px dashed var(--anm-border); }
-    .die { font-size: 30px; display: inline-block; }
+    .die { font-size: 25px; display: inline-block; }
     .hit.rolling .die { animation: roll .65s cubic-bezier(.3,.6,.4,1) infinite; }
     @keyframes roll { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(200deg) scale(1.2); } 100% { transform: rotate(360deg) scale(1); } }
-    .spins { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--anm-muted); font-size: 14px; font-weight: 600; }
+    .spins { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--anm-muted); font-size: calc(14px * var(--tx, 1)); font-weight: 600; }
     .dots { display: flex; gap: 6px; }
     .dots i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--anm-accent); }
     .dots i.on { background: var(--anm-accent); }
@@ -2208,13 +2358,13 @@ ${this.FIT_HTML}
     /* Toast + back pill */
     .toast { position: fixed; left: 0; right: 0; bottom: 24px; margin: 0 auto; width: max-content; display: flex; align-items: center; gap: 14px;
       padding: 10px 10px 10px 18px; border-radius: 999px; background: var(--anm-ink); color: var(--anm-bg);
-      box-shadow: 0 8px 28px rgba(0,0,0,.22); font: 600 14px/1.3 var(--anm-font); max-width: calc(100vw - 32px); animation: deal .25s ease both; }
+      box-shadow: 0 8px 28px rgba(0,0,0,.22); font: 600 calc(14px * var(--tx, 1))/1.3 var(--anm-font); max-width: calc(100vw - 32px); animation: deal .25s ease both; }
     .toast[hidden] { display: none; }
     .undo { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font-weight: 750; }
     .undo[hidden] { display: none; }
     .undo:focus-visible { outline: 3px solid var(--anm-bg); outline-offset: 1px; }
     .back-pill { all: unset; cursor: pointer; padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
-      font: 750 14px/1 var(--anm-font); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+      font: 750 calc(14px * var(--tx, 1))/1 var(--anm-font); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
     .back-pill:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 3px; }
 
     /* Thumbnail size (Customize it yourself → Picture). Medium is the grid as it is; the others change how many fit in a row. */
@@ -2244,13 +2394,13 @@ ${this.FIT_HTML}
       .top { flex-wrap: wrap; }
       .seg { order: 3; width: 100%; }
       .seg-main { width: 100%; }
-      .seg-main button { flex: 1; min-width: 0; padding: 12px 10px; font-size: 16px; }
+      .seg-main button { flex: 1; min-width: 0; padding: 11px 10px; font-size: calc(16px * var(--tx, 1)); }
       .brand b { display: none; }
       .grid { grid-template-columns: minmax(0, 1fr); }
-      .hit { padding: 18px 36px; font-size: 21px; }
+      .hit { padding: 18px 36px; font-size: calc(21px * var(--tx, 1)); }
     }
     @media (prefers-reduced-motion: reduce) {
-      .card, .ghost, .toast { animation: none; }
+      .card.deal, .toast { animation: none; }
       .hit.rolling .die { animation: none; }
       .search { transition: none; }
     }`,
@@ -2269,10 +2419,10 @@ ${this.FIT_HTML}
     .track { stroke: var(--anm-soft); }
     .prog { stroke: var(--anm-accent); stroke-linecap: round; stroke-dasharray: 213.63; stroke-dashoffset: 0; animation: drain 10s linear forwards; }
     .n { position: absolute; inset: 0; display: grid; place-items: center; font: 800 30px/1 var(--anm-font); font-variant-numeric: tabular-nums; }
-    .t { margin: 0; font: 750 17px/1.3 var(--anm-font); }
-    .d { margin: 0; color: var(--anm-muted); font: 500 14px/1.3 var(--anm-font); }
+    .t { margin: 0; font: 750 calc(17px * var(--tx, 1))/1.3 var(--anm-font); }
+    .d { margin: 0; color: var(--anm-muted); font: 500 calc(14px * var(--tx, 1))/1.3 var(--anm-font); }
     .btns { display: flex; gap: 8px; margin-top: 14px; }
-    button { all: unset; cursor: pointer; padding: 10px 20px; border-radius: 999px; font: 700 14px/1 var(--anm-font); }
+    button { all: unset; cursor: pointer; padding: 10px 20px; border-radius: 999px; font: 700 calc(14px * var(--tx, 1))/1 var(--anm-font); }
     .now { background: var(--anm-accent); color: var(--anm-accent-ink); }
     .stay { background: var(--anm-soft); color: var(--anm-ink); }
     button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
@@ -2285,12 +2435,15 @@ ${this.FIT_HTML}
     :host { all: initial; position: fixed; top: 0; left: 0; right: 0; z-index: 2147482000; display: block; font-family: var(--anm-font); }
     * { box-sizing: border-box; }
     /* No strip across the window: just the title and quiet icons on the page's own background, in line with the video. */
-    .edge { height: 64px; }
-    .bar { display: flex; align-items: center; gap: 4px; height: 64px; color: var(--anm-ink); transition: opacity .3s ease;
+    /* It rests right on top of the video. All the space above the video brings it up. */
+    .edge { height: max(64px, var(--top, 64px)); display: flex; flex-direction: column; justify-content: flex-end; }
+    .bar { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; gap: 4px; padding-bottom: 10px !important; color: var(--anm-ink); transition: opacity .3s ease;
       padding: 0 max(24px, min(var(--right, 32px), 50vw - 380px)) 0 max(24px, min(var(--left, 32px), 50vw - 380px)); }
     :host(.collapsed) { top: auto; right: auto; bottom: 16px; left: 16px; }
     :host(.collapsed) :is(.edge, .side) { display: none; }
-    :host(.tucked:not(.open)) .bar { opacity: 0; pointer-events: none; }
+    .bar > * { pointer-events: auto; }
+    :host(.tucked:not(.open)) .bar { opacity: 0; }
+    :host(.tucked:not(.open)) .bar > * { pointer-events: none; }
     :host(:not(.collapsed)) .pill { display: none; }
     button { all: unset; cursor: pointer; font: inherit; }
     button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
@@ -2298,8 +2451,11 @@ ${this.FIT_HTML}
     .side { position: fixed; top: 0; bottom: 0; }
     .back { left: 0; bottom: var(--low, 0px); width: max(24px, calc(var(--left, 32px) - 8px)); }
     .chat { right: 0; width: max(24px, calc(var(--right, 32px) - 8px)); }
+    /* For the moving line, it's the space under the video instead. */
+    :host(.under) .chat { top: auto; left: max(24px, calc(var(--left, 32px) - 8px)); width: auto; height: max(24px, calc(var(--under, 32px) - 8px)); }
+    :host(.under) .chat .hint { top: 50%; left: 0; right: max(0px, calc(var(--right, 32px) - 8px)); }
     .side:focus-visible { outline: none; }
-    .hint { position: absolute; top: var(--y, 50%); left: 0; right: 0; transform: translateY(-50%); color: var(--anm-ink); font: 600 13px/1.2 var(--anm-font);
+    .hint { position: absolute; top: var(--y, 50%); left: 0; right: 0; transform: translateY(-50%); color: var(--anm-ink); font: 600 calc(13px * var(--tx, 1))/1.2 var(--anm-font);
       text-align: center; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
     .chat .hint { left: -6px; right: 6px; }
     :host(.slim) .chat .hint { writing-mode: vertical-rl; display: grid; place-items: center; }
@@ -2307,17 +2463,14 @@ ${this.FIT_HTML}
     .side:focus-visible .hint { text-decoration: underline; text-underline-offset: 3px; }
     @media (hover: none) { .hint { opacity: .8; } }
     .side[hidden] { display: none; }
-    /* A soft edge in the page's colour: unseen on the page itself, but the words stay readable if anything else is behind them. */
-    .t, .c, .clock, .full, .hint { text-shadow: 0 0 2px var(--anm-bg), 0 0 5px var(--anm-bg), 0 0 10px var(--anm-bg); }
-    .bar svg { filter: drop-shadow(0 0 2px var(--anm-bg)) drop-shadow(0 0 4px var(--anm-bg)); }
     .info { flex: 1; min-width: 0; }
     .info { padding-right: 16px; }
-    .t { font: 650 14px/1.3 var(--anm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .c { font: 500 13px/1.3 var(--anm-font); color: var(--anm-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .t { font: 650 calc(14px * var(--tx, 1))/1.3 var(--anm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c { font: 500 calc(13px * var(--tx, 1))/1.3 var(--anm-font); color: var(--anm-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .nope { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted); }
     .nope svg { width: 18px; height: 18px; }
     .nope:hover { color: #d93f5e; background: var(--anm-soft); }
-    .nope.done { width: auto; height: auto; padding: 8px 14px; border-radius: 999px; font: 650 13px/1 var(--anm-font); color: var(--anm-ink); background: var(--anm-soft); }
+    .nope.done { width: auto; height: auto; padding: 8px 14px; border-radius: 999px; font: 650 calc(13px * var(--tx, 1))/1 var(--anm-font); color: var(--anm-ink); background: var(--anm-soft); }
     .nope.done:hover { color: var(--anm-ink); }
     .nope[hidden], .save[hidden], .put[hidden] { display: none; }
     .save, .put { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted); }
@@ -2327,11 +2480,11 @@ ${this.FIT_HTML}
     .put.on svg circle { fill: #5cc4ff; stroke: #1c8fd1; }
     .put.on svg path { stroke: #10222e; }
     .save.on svg { fill: #ffc531; color: #e0a800; }
-    .clock { flex: none; padding: 8px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 13px/1 var(--anm-font); font-variant-numeric: tabular-nums; }
+    .clock { flex: none; padding: 8px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 calc(13px * var(--tx, 1))/1 var(--anm-font); font-variant-numeric: tabular-nums; }
     .clock[hidden], .full[hidden] { display: none; }
-    .full { flex: none; padding: 8px 12px; border-radius: 999px; font: 600 13px/1 var(--anm-font); color: var(--anm-muted); }
+    .full { flex: none; padding: 8px 12px; border-radius: 999px; font: 600 calc(13px * var(--tx, 1))/1 var(--anm-font); color: var(--anm-muted); }
     .full:hover { background: var(--anm-soft); color: var(--anm-ink); }
-    .pill { padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font);
+    .pill { padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 calc(14px * var(--tx, 1))/1 var(--anm-font);
       box-shadow: 0 6px 20px rgba(0,0,0,.2); }
     @media (max-width: 560px) { .bar { padding: 0 12px; } .full { display: none; } }`
 };

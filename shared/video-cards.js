@@ -67,6 +67,14 @@ ANM.videoPreset = function (settings) {
 ANM.THUMB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']];
 ANM.thumbSize = (settings) => (ANM.THUMB_SIZES.some(([v]) => v === settings.ytThumbSize) ? settings.ytThumbSize : 'm');
 
+// Text sizes in YouTube Focus: [id, name, scale]. Comments have their own.
+ANM.TEXT_SIZES = [['m', 'Normal', 1], ['l', 'Large', 1.2], ['xl', 'Extra large', 1.4], ['xxl', 'Huge', 1.65]];
+ANM.COMMENT_SIZES = [['m', 'Normal', 1.17], ['l', 'Large', 1.35], ['xl', 'Extra large', 1.55], ['xxl', 'Huge', 1.8]];
+// How fast rolling comments go: [id, name, times the normal speed].
+ANM.COMMENT_SPEEDS = [['xs', 'Very slow', 0.4], ['s', 'Slow', 0.7], ['m', 'Normal', 1], ['f', 'Fast', 1.6], ['xf', 'Very fast', 2.5]];
+ANM.sizeOf = (list, id) => list.find((s) => s[0] === id) || list.find((s) => s[0] === 'm');
+ANM.textVars = (settings) => `--tx:${ANM.sizeOf(ANM.TEXT_SIZES, settings.ytTextSize)[2]};--ctx:${ANM.sizeOf(ANM.COMMENT_SIZES, settings.ytCommentSize)[2]};`;
+
 // Puts the look on the element around the cards (data-card-corners="round" and so on).
 ANM.applyCardLook = function (el, settings) {
   const look = ANM.cardLook(settings);
@@ -82,13 +90,13 @@ ANM.CARD_CSS = `
     .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease; }
     .card:hover .thumb img { transform: scale(1.03); }
     .len { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: min(6px, var(--card-r)); background: rgba(0,0,0,.78);
-      color: #fff; font: 650 12px/1.4 system-ui, sans-serif; }
+      color: #fff; font: 650 calc(12px * var(--tx, 1))/1.4 system-ui, sans-serif; }
     .len.live { background: #e02d2d; }
     .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 10px;
-      color: var(--card-ink); text-decoration: none; font: var(--card-weight) var(--card-size)/1.35 var(--card-font); }
+      color: var(--card-ink); text-decoration: none; font: var(--card-weight) calc(var(--card-size) * var(--tx, 1))/1.35 var(--card-font); }
     .title:hover { text-decoration: underline; text-decoration-color: var(--anm-accent); text-underline-offset: 3px; }
     .title:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; border-radius: 4px; }
-    .by { margin-top: 4px; color: var(--card-muted); font: 400 13px/1.35 var(--card-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .by { margin-top: 4px; color: var(--card-muted); font: 400 calc(13px * var(--tx, 1))/1.35 var(--card-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     [data-card-corners="square"] .card { --card-r: 0px; }
     [data-card-corners="soft"] .card { --card-r: 6px; }
@@ -101,9 +109,9 @@ ANM.CARD_CSS = `
     [data-card-font="rounded"] .card { --card-font: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, sans-serif; }
     [data-card-font="serif"] .card { --card-font: ui-serif, "New York", "Iowan Old Style", Georgia, serif; --card-weight: 600; }
     [data-card-font="mono"] .card { --card-font: "SF Mono", ui-monospace, Menlo, Consolas, monospace; --card-weight: 600; }
-    [data-card-font="mono"] .by { font-size: 12px; }
+    [data-card-font="mono"] .by { font-size: calc(12px * var(--tx, 1)); }
     [data-card-font="hand"] .card { --card-font: "Bradley Hand", "Segoe Print", "Chalkboard SE", "Comic Sans MS", cursive; }
-    [data-card-font="hand"] .by { font-size: 14px; font-weight: 600; }
+    [data-card-font="hand"] .by { font-size: calc(14px * var(--tx, 1)); font-weight: 600; }
     [data-card-font="heavy"] .card { --card-font: "Avenir Next", "Arial Black", system-ui, sans-serif; --card-weight: 900; }
     [data-card-size="s"] .card { --card-size: 13.5px; }
     [data-card-size="l"] .card { --card-size: 18px; }

@@ -10,6 +10,7 @@ ANM.DEFAULTS = {
   popupMode: 'dock',       // dock | block | allow
   dockSide: 'right',       // right | left
   googleMode: 'collapse',  // collapse | bottom | hide | off
+  amazonFocus: false,      // Amazon: just a search box, then results without ads, banners and suggestions (content/amazon.js)
   networkBlocking: true,
   videoAds: true,          // fast-forward YouTube ads
   allowlist: [],           // hostnames where Browser Buddy is paused
@@ -77,6 +78,8 @@ ANM.DEFAULTS = {
   ytFocusTheme: 'same',    // same (as Browser Buddy) | a Focus-only look (clean, cleanDark, paper) | any Browser Buddy theme
   ytCards: null,           // how videos look on the Focus screen: { corners, frame, shape, font, size, info } (shared/video-cards.js); null = Classic
   ytThumbSize: 'm',        // how big videos are on the Focus screen: s | m | l | xl
+  ytTextSize: 'm',         // YouTube Focus text (titles, channels, buttons): m | l | xl | xxl
+  ytCommentSize: 'm',      // comments beside a video: m | l | xl | xxl
   // Search categories (chips under the search bar), in order: [{ id, emoji, label, q, recent }].
   // null until first edited; until then they come from the two older settings below.
   ytFocusCategories: null,
@@ -92,7 +95,9 @@ ANM.DEFAULTS = {
   ytBarStay: 0,            // clean player: seconds the top bar shows when a video opens (0 = only when you point at the top, -1 = always)
   ytPageBg: '',            // Focus screen and clean player: your own background colour, '#rrggbb' ('' = the look's)
   ytCommentStyle: 'list',  // comments beside a video: list (scroll them), roll (up the side by themselves), ticker (a moving line under the video)
-  ytCommentInk: '',        // comments beside a video: your own text colour ('' = picked to suit the background)
+  ytCommentSpeed: 'm',     // rolling comments: xs | s | m | f | xf
+  ytCommentMinimal: false, // comments without names and dates: a little person, the comment, its likes
+  ytCommentInk: '',        // around a video (title, buttons, comments): your own text colour ('' = picked to suit the background)
   ytFocusEndReturn: true,  // while Focus is on, when a video ends: a 10-second ring, then back to Focus search
   ytFocusCleanPlayer: true, // while Focus is on, video pages show just the player (no description, Up next; comments on request)
   ytFocusComments: true,   // while Focus is on, comments can be opened beside a video (false = no comments anywhere on YouTube)
