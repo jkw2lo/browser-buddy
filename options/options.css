@@ -197,6 +197,8 @@ h2 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
 .phrase-row[hidden] { display: none; }
 .phrase-row input { flex: 1; min-width: 200px; }
 .snooze-row label { display: flex; gap: 8px; align-items: center; font-weight: 650; }
+.snooze-row input[type="color"] { width: 44px; height: 30px; padding: 2px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.snooze-note[hidden] { display: none; }
 .snooze-note { font-size: 12px; color: var(--muted); flex-basis: 100%; }
 .look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
 .look-card {

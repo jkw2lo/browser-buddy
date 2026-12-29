@@ -74,6 +74,7 @@ input[type="color"] { width: 44px; height: 28px; padding: 2px; border: 1.5px sol
 }
 .pill:hover { background: var(--soft); }
 .text-btn { border: 0; background: transparent; color: var(--accent); font-weight: 700; padding: 2px 0 7px; }
+.line .text-btn { padding: 2px 0; font-size: 13px; }
 .text-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Tabs */

@@ -500,6 +500,12 @@ function renderYTFocus() {
     b.addEventListener('click', () => save({ ytFocusTheme: id }));
     looks.appendChild(b);
   }
+  const page = ANM.focusTheme(settings).colors, ownInk = ANM.isHex(settings.ytCommentInk);
+  $('ytPageBg').value = page.bg;
+  $('ytPageBgReset').hidden = !settings.ytPageBg;
+  $('ytCommentInk').value = ownInk ? settings.ytCommentInk : page.ink;
+  $('ytCommentInkReset').hidden = !ownInk;
+  $('ytInkNote').hidden = !ownInk || ANM.contrast(settings.ytCommentInk, page.bg) >= 3;
   renderVideoCards();
   renderCategories();
   fillSelect($('ytFocusPerSet'), [2, 3, 4, 6, 8].map((n) => [n, String(n)]), settings.ytFocusPerSet);
@@ -526,7 +532,7 @@ function renderYTFocus() {
   $('sumWatch').textContent = settings.ytFocusCleanPlayer ? 'Just the video' : "YouTube's own page";
   $('ytFocusCleanPlayer').checked = settings.ytFocusCleanPlayer;
   $('ytFocusEndReturn').checked = settings.ytFocusEndReturn;
-  fillSelect($('ytFocusBarHide'), [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [300, '5 minutes'], [600, '10 minutes'], [900, '15 minutes'], [0, 'Never']], settings.ytFocusBarHide);
+  fillSelect($('ytBarStay'), [[0, 'only when I point at the top'], [10, 'for 10 seconds'], [60, 'for 1 minute'], [600, 'for 10 minutes'], [-1, 'always']], settings.ytBarStay);
   $('ytOneTab').checked = settings.ytOneTab;
   $('ytFocusComments').checked = settings.ytFocusComments;
   $('ytFocusHideWatchRecs').checked = settings.ytFocusHideWatchRecs;
@@ -784,7 +790,11 @@ function wireOneTab() {
 function wireFocus() {
   wireOneTab();
   wireApps();
-  $('ytFocusBarHide').addEventListener('change', (e) => save({ ytFocusBarHide: +e.target.value }));
+  $('ytBarStay').addEventListener('change', (e) => save({ ytBarStay: +e.target.value }));
+  for (const id of ['ytPageBg', 'ytCommentInk']) {
+    $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
+    $(id + 'Reset').addEventListener('click', () => save({ [id]: '' }));
+  }
   $('ytFocusOn').addEventListener('change', (e) => save({ ytFocusOn: e.target.checked }));
   $('ytFocusHideWatchRecs').addEventListener('change', (e) => save({ ytFocusHideWatchRecs: e.target.checked }));
   $('ytFocusComments').addEventListener('change', (e) => save({ ytFocusComments: e.target.checked }));

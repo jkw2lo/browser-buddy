@@ -257,7 +257,6 @@ ANM.YTStrict = {
       const one = kind === 'one' && !this.peek && this.strict && this.strict.one;
       const done = !!(one && one.id === new URLSearchParams(location.search).get('v') && Date.now() < this.restEnds());
       set(this.barRoot.querySelector('.back-label'), done ? "I'm done" : 'Back');
-      this.barRoot.querySelector('.back-arrow').textContent = done ? '✓' : '←';
     }
   },
 

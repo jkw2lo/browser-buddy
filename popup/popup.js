@@ -226,6 +226,14 @@ function renderLook() {
   const looks = ANM.lookChoices(settings).map(([id, name]) => [id, id === 'same' ? 'Same as theme' : name]);
   fill('appsTheme', looks, settings.appsTheme || 'same');
   fill('ytFocusTheme', looks, settings.ytFocusTheme || 'same');
+  $('appsThemeRow').hidden = !settings.appsOn;
+  $('focusLook').hidden = !settings.ytFocusOn;
+  const page = ANM.focusTheme(settings).colors, ownInk = ANM.isHex(settings.ytCommentInk);
+  $('ytPageBg').value = page.bg;
+  $('ytPageBgReset').hidden = !settings.ytPageBg;
+  $('ytCommentInk').value = ownInk ? settings.ytCommentInk : page.ink;
+  $('ytCommentInkReset').hidden = !ownInk;
+  $('ytInkNote').hidden = !ownInk || ANM.contrast(settings.ytCommentInk, page.bg) >= 3;
   const cards = ANM.cardLook(settings).id;
   fill('ytCards', [...Object.entries(ANM.CARD_LOOKS).map(([id, l]) => [id, l.name]), ...(cards === 'custom' ? [['custom', 'Your own']] : [])], cards);
 }
@@ -294,7 +302,8 @@ function wire() {
   for (const id of SWITCHES) $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
   $('videoAds').addEventListener('change', () => { if (ANM.isYouTubeHost(host)) showReload(); });
   $('ytCards').addEventListener('change', (e) => { if (e.target.value !== 'custom') save({ ytCards: ANM.cardLookSettings(e.target.value) }); });
-  for (const id of ['ytFocusUploaded', 'ytStrict', 'appsTheme', 'ytFocusTheme', 'appsLogoColor']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
+  for (const id of ['ytFocusUploaded', 'ytStrict', 'appsTheme', 'ytFocusTheme', 'appsLogoColor', 'ytPageBg', 'ytCommentInk']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
+  for (const id of ['ytPageBg', 'ytCommentInk']) $(id + 'Reset').addEventListener('click', () => save({ [id]: '' }));
   for (const id of ['youtubeLimit', 'shortsLimit']) $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));
 
   $('enabled').addEventListener('change', (e) => { save({ enabled: e.target.checked }); showReload(); });
