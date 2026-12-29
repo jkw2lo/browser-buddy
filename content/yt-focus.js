@@ -121,6 +121,7 @@ ANM.YTFocus = {
     // Autoplay moving on to the next video updates the page's data; keep the bar's title in step.
     window.addEventListener('yt-page-data-updated', () => { if (this.barShown) this.updateBar(); });
     this.watchEnds();
+    this.watchStart();
     this.watchPlays();
     // Fullscreen is YouTube's own: the clean-player layout steps aside while it's on.
     for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => this.routePlayer());
@@ -2489,5 +2490,5 @@ ${this.FIT_HTML}
     @media (max-width: 560px) { .bar { padding: 0 12px; } .full { display: none; } }`
 };
 
-Object.assign(ANM.YTFocus, ANM.YTStrict, ANM.YTComments);
+Object.assign(ANM.YTFocus, ANM.YTStrict, ANM.YTStart, ANM.YTComments);
 ANM.YTFocus.early();

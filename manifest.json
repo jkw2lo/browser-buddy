@@ -89,6 +89,7 @@
         "content/reminders.js",
         "content/youtube.js",
         "content/yt-strict.js",
+        "content/yt-start.js",
         "content/yt-comments.js",
         "content/yt-focus.js",
         "content/tab-note.js",
