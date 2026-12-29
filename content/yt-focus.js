@@ -11,8 +11,8 @@
 //  - Every card has a small ⊘ to never see that channel again (here and on regular YouTube).
 // Extra focus (One thing, My list only, Timed session) is in yt-strict.js, mixed in at the end of this file.
 // It can have its own look (Settings → YouTube Focus → Look), separate from Browser Buddy's theme.
-// Video pages: by default a "clean player" (just the video on a calm page, with a slim Focus bar:
-// back, title, channel, ⊘; "Comments" opens YouTube's own comments beside the video). Otherwise "Up next" and end-of-video suggestions are hidden (optional).
+// Video pages: by default a "clean player" (just the video on a calm page. The space left of it
+// goes back to Focus; above it are the title, channel, 🕒, ☆ and ⊘, which fade away after a while; "Comments" opens YouTube's own comments beside the video). Otherwise "Up next" and end-of-video suggestions are hidden (optional).
 // When a video ends, a 10-second ring counts down and then goes back to Focus search (unless a
 // playlist you started has more to play).
 var ANM = globalThis.ANM || (globalThis.ANM = {});
@@ -249,28 +249,48 @@ ANM.YTFocus = {
     check();
   },
 
-  // Like a laptop dock: after a while (Settings → YouTube Focus) the bar slides away, and comes
-  // back while the pointer is near the top of the window (or a key focuses it).
+  // After a while (Settings → YouTube Focus) the bar fades out. It fades back in when the pointer rests
+  // at the top of the window (just passing through on the way to Chrome's tabs doesn't count), or a key
+  // focuses it. The video never moves for it.
+  REST_MS: 350,
   armTuck() {
     if (this.tuckArmed) return;
     this.tuckArmed = true;
-    const r = this.barRoot, host = this.bar;
-    const open = () => { clearTimeout(this.tuckClose); host.classList.add('open'); };
-    const close = () => { clearTimeout(this.tuckClose); this.tuckClose = setTimeout(() => host.classList.remove('open'), 900); };
-    host.addEventListener('pointerenter', open);
-    host.addEventListener('pointerleave', close);
-    r.addEventListener('focusin', open);
-    r.addEventListener('focusout', close);
-    // Until it tucks away, using the bar starts the countdown again.
+    const edge = this.barRoot.querySelector('.edge'), host = this.bar;
+    const open = () => { clearTimeout(this.tuckClose); clearTimeout(this.tuckOpen); host.classList.add('open'); };
+    const close = () => { clearTimeout(this.tuckOpen); clearTimeout(this.tuckClose); this.tuckClose = setTimeout(() => host.classList.remove('open'), 700); };
+    edge.addEventListener('pointerenter', () => { clearTimeout(this.tuckClose); clearTimeout(this.tuckOpen); this.tuckOpen = setTimeout(open, this.REST_MS); });
+    edge.addEventListener('pointerleave', close);
+    edge.addEventListener('click', open);
+    edge.addEventListener('focusin', open);
+    edge.addEventListener('focusout', close);
+    // Until it fades, using the bar starts the countdown again.
     const restart = () => { if (!host.classList.contains('tucked')) this.startTuckTimer(); };
-    host.addEventListener('pointerdown', restart);
-    r.addEventListener('focusin', restart);
+    edge.addEventListener('pointerdown', restart);
+    edge.addEventListener('focusin', restart);
   },
 
-  // Tucked away: the bar slides up and the video re-centres in the whole window.
   setTucked(on) {
     if (this.bar) this.bar.classList.toggle('tucked', on);
-    document.documentElement.toggleAttribute('data-anm-fp-tucked', on);
+  },
+
+  // Everything to the left of the video goes back to Focus. Kept just clear of the video itself, so a
+  // click meant for the player never leaves the page.
+  placeBack() {
+    if (!this.bar) return;
+    const p = document.querySelector('ytd-watch-flexy #movie_player, #movie_player');
+    if (p && p !== this.backFor && window.ResizeObserver) {
+      this.backFor = p;
+      if (this.backWatch) this.backWatch.disconnect();
+      this.backWatch = new ResizeObserver(() => this.placeBack());
+      this.backWatch.observe(p);
+    }
+    const r = p && p.getBoundingClientRect();
+    const left = r && r.width > 100 ? Math.max(0, r.left) : 32;
+    this.bar.style.setProperty('--side', Math.round(left) + 'px');
+    // "Back" always shows in the same spot: halfway down, or just above apps pinned to the left edge.
+    const dock = document.querySelector('anm-apps-dock.left'), d = dock && dock.getBoundingClientRect();
+    this.bar.style.setProperty('--y', d && d.width ? Math.max(30, Math.round(d.top) - 34) + 'px' : '50%');
   },
 
   startTuckTimer() {
@@ -286,8 +306,8 @@ ANM.YTFocus = {
       this.bar = document.createElement('anm-yt-focus-bar');
       const root = this.barRoot = this.bar.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>${this.BAR_CSS}</style>
-        <div class="bar" role="banner">
-          <button type="button" class="back" title="Back to YouTube Focus"><span class="back-arrow" aria-hidden="true">←</span> <span class="back-label">Focus</span></button>
+        <button type="button" class="back"><span class="back-hint"><span class="back-arrow" aria-hidden="true">←</span><span class="back-label">Back</span></span></button>
+        <div class="edge"><div class="bar" role="banner">
           <div class="info"><div class="t"></div><div class="c"></div></div>
           <span class="clock" hidden></span>
           <button type="button" class="put" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 5.8V10l2.9 1.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="put-label">Later</span></button>
@@ -295,10 +315,12 @@ ANM.YTFocus = {
           <button type="button" class="nope" hidden></button>
           <button type="button" class="talk" aria-label="Comments" aria-pressed="false" title="Show the comments beside the video"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3.5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9.5L6 16.8v-3.3H4.5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span class="talk-label">Comments</span></button>
           <button type="button" class="full" title="Show YouTube's full video page (description, playlist, comments)">Full page</button>
-        </div>
-        <span class="handle" aria-hidden="true"></span>
+        </div></div>
         <button type="button" class="pill" title="Back to the clean player">🎯 Clean player</button>`;
-      root.querySelector('.back').addEventListener('click', () => { location.href = '/'; });
+      const back = root.querySelector('.back');
+      back.addEventListener('click', () => { location.href = '/'; });
+      back.addEventListener('pointerenter', () => this.placeBack());
+      window.addEventListener('resize', () => this.placeBack());
       root.querySelector('.full').addEventListener('click', () => { this.fullPage = true; this.routePlayer(); });
       root.querySelector('.talk').addEventListener('click', () => this.toggleComments());
       root.querySelector('.pill').addEventListener('click', () => { this.fullPage = false; this.routePlayer(); });
@@ -328,6 +350,7 @@ ANM.YTFocus = {
 
   applyBarTheme() {
     this.bar.setAttribute('style', ANM.themeVars(ANM.focusTheme(this.settings)) + (this.barShown ? '' : 'display:none;'));
+    this.placeBack();
   },
 
   // What's playing, from YouTube's (hidden) video details.
@@ -354,6 +377,7 @@ ANM.YTFocus = {
 
   updateBar() {
     if (!this.barRoot) return;
+    this.placeBack();
     const r = this.barRoot, info = this.watchInfo();
     r.querySelector('.t').textContent = info.title;
     r.querySelector('.c').textContent = info.channel ? info.channel.name : '';
@@ -371,6 +395,7 @@ ANM.YTFocus = {
     put.classList.toggle('on', later);
     put.setAttribute('aria-pressed', String(later));
     put.querySelector('.put-label').textContent = later ? 'Added' : 'Later';
+    save.setAttribute('aria-label', save.title);
     put.title = later ? 'Remove from your Focus Watch later list' : 'Add to your Focus Watch later list';
     put.setAttribute('aria-label', put.title);
     const talk = r.querySelector('.talk');
@@ -656,10 +681,14 @@ ANM.YTFocus = {
         <header class="top">
           <div class="brand"><span class="art"></span><b>YouTube Focus</b></div>
           <div class="seg" role="radiogroup" aria-label="Focus style">
-            <button type="button" role="radio" data-mode="search">🔎 Search</button>
-            <button type="button" role="radio" data-mode="roulette">🎲 Roulette</button>
-            <button type="button" role="radio" data-mode="saved">⭐ Saved</button>
-            <button type="button" role="radio" data-mode="later">🕒 Watch later</button>
+            <div class="seg-main">
+              <button type="button" role="radio" data-mode="search">🔎 Search</button>
+              <button type="button" role="radio" data-mode="roulette">🎲 Roulette</button>
+            </div>
+            <div class="seg-lists">
+              <button type="button" role="radio" data-mode="later">🕒 Watch later</button>
+              <button type="button" role="radio" data-mode="saved">⭐ Saved</button>
+            </div>
           </div>
           <div class="links">
             <span class="clock" hidden></span>
@@ -1854,6 +1883,10 @@ ${this.FIT_HTML}
 
       /* The clean player: only the video, framed on a calm page; the Focus bar sits above it. */
       html[data-anm-focus-player], html[data-anm-focus-player] body { background: var(--anm-fp-bg, #fff4f8) !important; }
+      /* YouTube's ambient glow (a blurred copy of the video behind the player) reaches past the window, which let the
+         page scroll sideways. Without it the page is one calm colour. (On body: that's where YouTube sets its scrolling.) */
+      html[data-anm-focus-player] ytd-watch-flexy :is(#cinematics-container, #cinematics, #cinematics-full-bleed-container) { display: none !important; }
+      html[data-anm-focus-player] body { overflow-x: hidden !important; }
       html[data-anm-focus-player] #masthead-container,
       html[data-anm-focus-player] tp-yt-app-drawer,
       html[data-anm-focus-player] ytd-mini-guide-renderer,
@@ -1865,14 +1898,13 @@ ${this.FIT_HTML}
       html[data-anm-focus-player] ytd-app, html[data-anm-focus-player] ytd-page-manager,
       html[data-anm-focus-player] ytd-watch-flexy, html[data-anm-focus-player] ytd-watch-flexy #columns { background: transparent !important; }
       html[data-anm-focus-player] ytd-page-manager { margin-top: 0 !important; margin-left: 0 !important; }
-      /* The player sits centred in the space below the bar, or in the whole window once the bar tucks away. */
-      html[data-anm-focus-player] { --anm-fp-top: 64px; --anm-fp-side: 0px; --anm-fp-room: calc(100vh - 136px); }
-      html[data-anm-focus-player][data-anm-fp-tucked] { --anm-fp-top: 0px; }
+      /* The player sits centred in the window, with room for the bar above it, so it stays put when the bar fades. */
+      html[data-anm-focus-player] { --anm-fp-top: 0px; --anm-fp-side: 0px; --anm-fp-room: calc(100vh - 136px); }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #columns {
         justify-content: center !important; align-items: center !important; box-sizing: border-box !important; min-height: 100vh !important;
         padding: var(--anm-fp-top) 0 0 !important; transition: padding-top .3s ease; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #primary {
-        margin: 0 auto !important; padding: 0 32px !important; min-width: 0 !important; flex: 0 1 auto !important; width: 100% !important;
+        box-sizing: border-box !important; margin: 0 auto !important; padding: 0 32px !important; min-width: 0 !important; flex: 0 1 auto !important; width: 100% !important;
         max-width: min(1400px, calc(var(--anm-fp-room) * var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9) + 64px)) !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #player-container-outer { max-width: none !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]):not([theater]) #movie_player { border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
@@ -1894,17 +1926,28 @@ ${this.FIT_HTML}
       html[data-anm-fp-comments] ytd-watch-flexy { box-sizing: border-box !important; padding-right: var(--anm-fp-side) !important; }
       /* (YouTube gives the column and the player minimum widths, which would run under the panel.) */
       html[data-anm-fp-comments] ytd-watch-flexy :is(#columns, #player-container-outer) { min-width: 0 !important; }
-      html[data-anm-fp-comments] ytd-watch-flexy #below { display: block !important; visibility: hidden !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+      html[data-anm-fp-comments] ytd-watch-flexy #below { display: block !important; visibility: hidden !important; overflow: clip !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
       html[data-anm-fp-comments] ytd-watch-flexy #below * { visibility: inherit; }
       html[data-anm-fp-comments] ytd-watch-flexy ytd-comments#comments {
         visibility: visible !important; position: fixed !important; z-index: 2000; box-sizing: border-box !important; margin: 0 !important;
-        top: 76px; bottom: 16px; right: var(--anm-fc-gutter, 16px); width: var(--anm-fc-w) !important; padding: 0 18px 18px !important;
-        overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--anm-fc-border) transparent;
-        background: var(--anm-fc-surface) !important; border: 1.5px solid var(--anm-fc-border); border-radius: 16px; }
+        top: 68px; bottom: 16px; right: var(--anm-fc-gutter, 16px); width: var(--anm-fc-w) !important; padding: 0 12px 18px 4px !important;
+        overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: transparent transparent;
+        background: transparent !important; }
+      html[data-anm-fp-comments] ytd-watch-flexy ytd-comments#comments:hover { scrollbar-color: var(--anm-fc-border) transparent; }
       /* In your colours, whichever of its own YouTube is using. */
       html[data-anm-fp-comments] ytd-comments#comments :not(#author-comment-badge, #author-comment-badge *, [class*="ShapeNextFilled"], [class*="ShapeNextFilled"] *) { color: var(--anm-fc-ink) !important; }
-      html[data-anm-fp-comments] ytd-comments#comments :is(#published-time-text, #published-time-text *, #vote-count-middle, #placeholder-area, #placeholder-area *, #pinned-comment-badge *) { color: var(--anm-fc-muted) !important; }
+      html[data-anm-fp-comments] ytd-comments#comments :is(#published-time-text, #published-time-text *, #vote-count-middle, #sort-menu, #sort-menu *, #placeholder-area, #placeholder-area *, #pinned-comment-badge *, #toolbar *, #action-menu *, #replies ytd-button-renderer *) { color: var(--anm-fc-muted) !important; }
       html[data-anm-fp-comments] ytd-comments#comments #content-text a { color: var(--anm-fc-ink) !important; text-decoration: underline; text-decoration-color: var(--anm-fc-accent); text-underline-offset: 2px; }
+      /* Quiet: on the page itself with no box around it, a small heading, and each comment's buttons only while you're on it. */
+      html[data-anm-fp-comments] ytd-comments#comments #count, html[data-anm-fp-comments] ytd-comments#comments #count * { font-size: 14px !important; line-height: 20px !important; font-weight: 650 !important; }
+      html[data-anm-fp-comments] ytd-comments#comments ytd-comments-header-renderer { margin: 4px 0 18px !important; }
+      html[data-anm-fp-comments] ytd-comments#comments #label-icon { display: none !important; }
+      html[data-anm-fp-comments] ytd-comments#comments :is(#pinned-comment-badge, #creator-heart, #sponsor-comment-badge, ytd-comments-entry-point-header-renderer) { display: none !important; }
+      html[data-anm-fp-comments] ytd-comments#comments ytd-comment-view-model #toolbar > #vote-count-middle { order: -1; margin: 0 6px 0 8px !important; }
+      html[data-anm-fp-comments] ytd-comments#comments ytd-comment-view-model #toolbar > :not(#vote-count-middle),
+      html[data-anm-fp-comments] ytd-comments#comments ytd-comment-view-model #action-menu { opacity: 0; transition: opacity .15s ease; }
+      html[data-anm-fp-comments] ytd-comments#comments ytd-comment-view-model:is(:hover, :focus-within) :is(#toolbar > *, #action-menu) { opacity: 1 !important; }
+      @media (hover: none) { html[data-anm-fp-comments] ytd-comments#comments ytd-comment-view-model :is(#toolbar > *, #action-menu) { opacity: 1 !important; } }
       html[data-anm-fp-comments] ytd-comments#comments :not(#author-comment-badge *) > svg { fill: currentColor; }
       html[data-anm-fp-comments] ytd-comments#comments tp-yt-iron-dropdown :is(#contentWrapper, tp-yt-paper-listbox) { background: var(--anm-fc-surface) !important; }
       @media (max-width: 900px) {
@@ -1920,7 +1963,7 @@ ${this.FIT_HTML}
   },
 
   CSS: `
-    :host { all: initial; position: fixed; inset: 0; z-index: 2147483000; display: block; overflow: auto;
+    :host { all: initial; position: fixed; inset: 0; z-index: 2147483000; display: block; overflow: hidden auto;
       overscroll-behavior: contain; background: var(--anm-bg); color: var(--anm-ink); font-family: var(--anm-font);
       -webkit-font-smoothing: antialiased; }
     :host(.peek) { inset: auto; left: 16px; bottom: 16px; overflow: visible; background: none; }
@@ -1930,16 +1973,24 @@ ${this.FIT_HTML}
     button { font: inherit; color: inherit; }
     .wrap { max-width: 1080px; margin: 0 auto; padding: 22px 28px 80px; min-height: 100%; }
 
-    .top { display: flex; align-items: center; gap: 16px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; flex: 1; min-width: 0; }
+    .top { display: flex; align-items: flex-start; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; flex: 1; min-width: 0; min-height: 46px; }
     .brand b { font-weight: 750; letter-spacing: .01em; }
     .art { width: 34px; height: 34px; display: grid; place-items: center; color: var(--anm-accent); flex: none; }
     .art img, .art svg, .art .anm-mascot { width: 34px; height: 34px; display: block; object-fit: contain; }
-    .seg { display: inline-flex; background: var(--anm-soft); border-radius: 999px; padding: 4px; }
-    .seg button { all: unset; cursor: pointer; padding: 7px 16px; word-spacing: 2px; border-radius: 999px; font: 650 14px/1.2 var(--anm-font); color: var(--anm-ink); }
-    .seg button[aria-checked="true"] { background: var(--anm-accent); color: var(--anm-accent-ink); }
+    /* Search and Roulette, with your two lists smaller underneath. */
+    .seg { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .seg-main, .seg-lists { display: flex; justify-content: center; gap: 8px; }
+    .seg-lists { gap: 4px; }
+    .seg button { all: unset; box-sizing: border-box; cursor: pointer; word-spacing: 2px; border-radius: 999px; white-space: nowrap; text-align: center; color: var(--anm-muted);
+      transition: background .15s ease, color .15s ease; }
+    .seg-main button { min-width: 156px; padding: 13px 28px; font: 700 17px/1.2 var(--anm-font); border: 1.5px solid var(--anm-border); }
+    .seg-lists button { padding: 6px 13px; font: 600 13px/1.2 var(--anm-font); }
+    .seg button:hover { color: var(--anm-ink); }
+    .seg button[aria-checked="true"] { background: var(--anm-soft); color: var(--anm-ink); }
+    .seg-main button[aria-checked="true"] { border-color: var(--anm-soft); }
     .seg button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
-    .links { flex: 1; display: flex; justify-content: flex-end; gap: 6px; }
+    .links { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 46px; }
     .link { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 999px; font: 600 13px/1.2 var(--anm-font); color: var(--anm-muted); }
     .link:hover { background: var(--anm-soft); color: var(--anm-ink); }
     .link:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 1px; }
@@ -2087,6 +2138,9 @@ ${this.FIT_HTML}
     @media (max-width: 560px) {
       .wrap { padding: 16px 16px 70px; }
       .top { flex-wrap: wrap; }
+      .seg { order: 3; width: 100%; }
+      .seg-main { width: 100%; }
+      .seg-main button { flex: 1; min-width: 0; padding: 12px 10px; font-size: 16px; }
       .brand b { display: none; }
       .grid { grid-template-columns: minmax(0, 1fr); }
       .hit { padding: 18px 36px; font-size: 21px; }
@@ -2126,37 +2180,42 @@ ${this.FIT_HTML}
   BAR_CSS: `
     :host { all: initial; position: fixed; top: 0; left: 0; right: 0; z-index: 2147482000; display: block; font-family: var(--anm-font); }
     * { box-sizing: border-box; }
-    .bar { display: flex; align-items: center; gap: 14px; height: 64px; padding: 0 24px; color: var(--anm-ink);
-      background: color-mix(in srgb, var(--anm-bg) 88%, transparent); backdrop-filter: blur(10px); }
-    :host(.collapsed) { left: auto; right: auto; top: auto; bottom: 16px; left: 16px; }
-    :host(.collapsed) .bar { display: none; }
-    .bar { transition: transform .28s cubic-bezier(.3,.7,.3,1), opacity .2s ease; }
-    :host(.tucked:not(.collapsed)) { height: 64px; }
-    :host(.tucked:not(.open)) .bar { transform: translateY(-100%); opacity: 0; pointer-events: none; }
-    .handle { display: none; }
-    :host(.tucked:not(.open):not(.collapsed)) .handle { display: block; position: absolute; top: 6px; left: 50%; width: 44px; height: 5px; margin-left: -22px;
-      border-radius: 3px; background: var(--anm-muted); opacity: .35; }
+    /* No strip across the window: just the title and quiet icons on the page's own background, in line with the video. */
+    .edge { height: 64px; }
+    .bar { display: flex; align-items: center; gap: 4px; height: 64px; color: var(--anm-ink); background: var(--anm-bg); transition: opacity .3s ease;
+      padding: 0 max(24px, min(var(--side, 32px), 50vw - 380px)); }
+    :host(.collapsed) { top: auto; right: auto; bottom: 16px; left: 16px; }
+    :host(.collapsed) :is(.edge, .back) { display: none; }
+    :host(.tucked:not(.open)) .bar { opacity: 0; pointer-events: none; }
     :host(:not(.collapsed)) .pill { display: none; }
     button { all: unset; cursor: pointer; font: inherit; }
     button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
-    .back { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font); }
+    /* The space left of the video. Nothing to see until the pointer is there. */
+    .back { position: fixed; top: 0; bottom: 0; left: 0; width: max(24px, calc(var(--side, 32px) - 8px)); }
+    .back:focus-visible { outline: none; }
+    .back-hint { position: absolute; top: var(--y, 50%); left: 0; right: 0; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
+      color: var(--anm-ink); font: 600 12px/1.15 var(--anm-font); text-align: center; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
+    .back-arrow { font-size: 16px; line-height: 1; }
+    .back:hover .back-hint, .back:focus-visible .back-hint { opacity: 1; }
+    .back:focus-visible .back-hint { text-decoration: underline; text-underline-offset: 3px; }
+    @media (hover: none) { .back-hint { opacity: .7; } }
     .info { flex: 1; min-width: 0; }
-    .t { font: 750 15px/1.3 var(--anm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .c { font: 500 13px/1.3 var(--anm-font); color: var(--anm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .nope { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted);
-      border: 1.5px solid var(--anm-border); background: var(--anm-surface); }
+    .info { padding-right: 16px; }
+    .t { font: 650 14px/1.3 var(--anm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c { font: 500 13px/1.3 var(--anm-font); color: var(--anm-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nope { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted); }
     .nope svg { width: 18px; height: 18px; }
-    .nope:hover { color: #fff; background: #d93f5e; border-color: #d93f5e; }
+    .nope:hover { color: #d93f5e; background: var(--anm-soft); }
     .nope.done { width: auto; height: auto; padding: 8px 14px; border-radius: 999px; font: 650 13px/1 var(--anm-font); color: var(--anm-ink); background: var(--anm-soft); }
-    .nope.done:hover { color: var(--anm-ink); background: var(--anm-soft); border-color: var(--anm-accent); }
+    .nope.done:hover { color: var(--anm-ink); }
     .nope[hidden], .save[hidden], .put[hidden], .talk[hidden] { display: none; }
-    .save, .put, .talk { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px 8px 11px; border-radius: 999px; color: var(--anm-ink);
-      border: 1.5px solid var(--anm-border); background: var(--anm-surface); font: 650 13px/1 var(--anm-font); }
-    .save svg, .put svg, .talk svg { width: 17px; height: 17px; fill: none; }
-    .save:hover, .put:hover, .talk:hover { border-color: var(--anm-accent); }
+    .save, .put, .talk { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--anm-muted); }
+    .save svg, .put svg, .talk svg { width: 19px; height: 19px; fill: none; }
+    .save:hover, .put:hover, .talk:hover { background: var(--anm-soft); color: var(--anm-ink); }
+    .save-label, .put-label, .talk-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .put.on svg circle { fill: #5cc4ff; stroke: #1c8fd1; }
     .put.on svg path { stroke: #10222e; }
-    .talk.on { background: var(--anm-soft); border-color: var(--anm-accent); }
+    .talk.on { background: var(--anm-soft); color: var(--anm-ink); }
     .save.on svg { fill: #ffc531; color: #e0a800; }
     .clock { flex: none; padding: 8px 12px; border-radius: 999px; background: var(--anm-soft); font: 700 13px/1 var(--anm-font); font-variant-numeric: tabular-nums; }
     .clock[hidden], .full[hidden] { display: none; }
@@ -2164,7 +2223,7 @@ ${this.FIT_HTML}
     .full:hover { background: var(--anm-soft); color: var(--anm-ink); }
     .pill { padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font: 750 14px/1 var(--anm-font);
       box-shadow: 0 6px 20px rgba(0,0,0,.2); }
-    @media (max-width: 560px) { .bar { padding: 0 12px; gap: 8px; } .full, .talk-label, .put-label { display: none; } .talk, .put { padding: 8px 10px; } }`
+    @media (max-width: 560px) { .bar { padding: 0 12px; } .full { display: none; } }`
 };
 
 Object.assign(ANM.YTFocus, ANM.YTStrict);
