@@ -63,10 +63,15 @@ ANM.videoPreset = function (settings) {
   }) || 'custom';
 };
 
+// How big the videos are. Separate from the looks, so picking a look keeps your size.
+ANM.THUMB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']];
+ANM.thumbSize = (settings) => (ANM.THUMB_SIZES.some(([v]) => v === settings.ytThumbSize) ? settings.ytThumbSize : 'm');
+
 // Puts the look on the element around the cards (data-card-corners="round" and so on).
 ANM.applyCardLook = function (el, settings) {
   const look = ANM.cardLook(settings);
   for (const key of Object.keys(ANM.CARD_OPTIONS)) el.setAttribute('data-card-' + key, look[key]);
+  el.setAttribute('data-thumb', ANM.thumbSize(settings));
 };
 
 ANM.CARD_CSS = `
