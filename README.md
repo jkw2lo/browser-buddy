@@ -9,6 +9,7 @@ A Chrome extension for a calmer, tidier web. It hides ads and pop-ups, keeps You
 - **Google, real results first.** Sponsored results move below the real ones, folded away.
 - **Amazon focus.** Just a search box, then results without sponsored items, banners or "you might also like". Checkout is left alone. Off until you turn it on.
 - **YouTube Focus.** youtube.com's home page becomes one calm screen: a plain search bar (a few results at a time, with your own category shortcuts), a "video roulette" with a limited number of spins an hour, your saved videos, or a Watch later list (Browser Buddy's own, with the one on your YouTube account beside it). Videos play in a clean, distraction-free player; channels you never want to see can be excluded; Shorts and Mixes can be hidden; YouTube ads are fast-forwarded.
+- **Quick setups.** Four ready-made ways to have YouTube Focus (*Minimal*, *Movie night*, *One and done*, *Classic*), picked in one click from the settings or the toolbar menu. If you'd made your own mix, it's kept as *Yours*.
 - **Extra focus.** Three stricter kinds of YouTube Focus, off unless you pick one: *One thing* (one video, then YouTube rests), *My list only* (just Watch later and Saved, picked to fit the time you have) and *Timed session* (choose a length first).
 - **Pinned apps.** A small stack of site icons on the edge of every page (Messenger, WhatsApp, YouTube, anything you like). Click to jump to that tab in whatever window it's in; unread counts show as a badge; ⌥1–⌥4 jump from the keyboard; one click brings them all into your current window.
 - **One tab per site.** Open a site you already have open and you're taken to that tab instead, with an easy "open a new tab anyway" when you mean it. Links to Reddit posts open in the Reddit tab you have.
@@ -32,7 +33,7 @@ Browser Buddy isn't in the Chrome Web Store, so you add it to Chrome yourself. I
 3. Click **Load unpacked** (top left).
 4. Choose the **browser-buddy-main** folder (the one that has `manifest.json` inside it) and click **Select**.
 
-Browser Buddy now appears in your list of extensions, and its settings page opens in a new tab.
+Browser Buddy now appears in your list of extensions, and a short walkthrough opens in a new tab: pick a look, how you want YouTube, and the sites you use all day. (It's also linked from the settings, any time.)
 
 ### 3. Pin it to the toolbar
 

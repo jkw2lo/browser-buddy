@@ -447,6 +447,7 @@ function renderYTFocus() {
   $('ytOpensNote').hidden = !['one', 'list'].includes(settings.ytStrict);
   $('ytOpensNote').textContent = settings.ytStrict === 'one' ? 'One thing is on, so Focus opens on search.' : 'My list only is on, so Focus opens on your lists.';
   VideoLook.render();
+  ANM.quickCards($('quickSetups'), settings, (id) => save(ANM.pickQuick(settings, id)));
   renderCategories();
   fillSelect($('ytFocusPerSet'), [2, 3, 4, 6, 8].map((n) => [n, String(n)]), settings.ytFocusPerSet);
   fillSelect($('ytFocusMaxSets'), [[1, '1 (no "show others")'], [2, '2'], [3, '3'], [5, '5'], [10, '10']], settings.ytFocusMaxSets);

@@ -151,6 +151,8 @@ function renderAds() {
 function renderYouTube() {
   $('ytPaused').hidden = !ANM.isPaused(settings, 'youtube.com');
   $('focusOpts').hidden = !settings.ytFocusOn;
+  const quick = ANM.quickSetup(settings);
+  fill('quickSetup', [...(quick ? [] : [['', 'Pick one']]), ...ANM.quickList(settings).map((q) => [q.id, q.name])], quick || '');
   $('commentStyleRow').hidden = $('commentMinimalRow').hidden = $('commentSizeRow').hidden = !settings.ytFocusComments;
   fill('ytTextSize', ANM.TEXT_SIZES, ANM.sizeOf(ANM.TEXT_SIZES, settings.ytTextSize)[0]);
   $('commentSpeedRow').hidden = !settings.ytFocusComments || !['roll', 'ticker'].includes(settings.ytCommentStyle);
@@ -301,6 +303,7 @@ function wire() {
   for (const id of SWITCHES) $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
   $('videoAds').addEventListener('change', () => { if (ANM.isYouTubeHost(host)) showReload(); });
   for (const id of ['ytTextSize', 'ytCommentSize', 'ytCommentStyle', 'ytCommentSpeed']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
+  $('quickSetup').addEventListener('change', (e) => { if (e.target.value) save(ANM.pickQuick(settings, e.target.value)); });
   $('videoPreset').addEventListener('change', (e) => { if (e.target.value !== 'custom') save(ANM.videoPresetSettings(e.target.value)); });
   for (const id of ['ytFocusUploaded', 'ytStrict', 'appsTheme', 'appsLogoColor']) $(id).addEventListener('change', (e) => save({ [id]: e.target.value }));
   for (const id of ['youtubeLimit', 'shortsLimit']) $(id).addEventListener('change', (e) => save({ [id]: +e.target.value }));

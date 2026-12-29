@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browser Buddy</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <header><span id="mascot"></span><span class="app-name">Browser Buddy</span><span class="dots" id="dots" aria-hidden="true"></span></header>
+  <main>
+    <section id="step-look">
+      <h1 tabindex="-1">Pick a look</h1>
+      <p class="lead">Ads and pop-ups are already taken care of. This is how <span class="app-name">Browser Buddy</span> looks while it does that.</p>
+      <div class="themes" id="themes" role="radiogroup" aria-label="Look"></div>
+    </section>
+    <section id="step-youtube" hidden>
+      <h1 tabindex="-1">How do you want YouTube?</h1>
+      <p class="lead">YouTube Focus swaps the endless home page for one calm screen. Pick a setup; you can change any part of it later.</p>
+      <div id="setups" role="radiogroup" aria-label="YouTube setup"></div>
+      <div id="neverBox">
+        <h2>Anything you never want suggested?</h2>
+        <p class="note">Skip this if not. Your own searches always show everything.</p>
+        <div class="chips" id="never" role="group" aria-label="Never suggest"></div>
+      </div>
+    </section>
+    <section id="step-apps" hidden>
+      <h1 tabindex="-1">Which sites do you open all day?</h1>
+      <p class="lead">They'll sit at the edge of every page. One click takes you to the tab you already have. Three or four works best.</p>
+      <div class="apps" id="apps" role="group" aria-label="Pinned apps"></div>
+    </section>
+    <section id="step-done" hidden>
+      <h1 tabindex="-1">You're all set</h1>
+      <p class="lead">Pages you already have open need a refresh to pick this up.</p>
+      <dl id="summary"></dl>
+      <h2>Good to know</h2>
+      <ul class="tips">
+        <li>Click the puzzle piece by the address bar and pin <span class="app-name">Browser Buddy</span>, so its menu is always there.</li>
+        <li>If a site looks wrong, open that menu and switch off <b>This site</b>.</li>
+        <li>Pop-ups wait in a small tab at the edge of the page. Open it to bring one back.</li>
+      </ul>
+      <div class="ends"><a class="btn" id="openYouTube" href="https://www.youtube.com/">Open YouTube</a><a class="btn soft" href="../options/options.html">All settings</a></div>
+    </section>
+  </main>
+  <footer><div>
+    <span id="count" aria-live="polite"></span>
+    <button type="button" class="btn text" id="skip">Skip to the end</button>
+    <button type="button" class="btn soft" id="back">Back</button>
+    <button type="button" class="btn" id="next">Next</button>
+  </div></footer>
+  <script src="../shared/settings.js"></script>
+  <script src="../shared/themes.js"></script>
+  <script src="../shared/video-cards.js"></script>
+  <script src="../shared/app-logos.js"></script>
+  <script src="../shared/ui.js"></script>
+  <script src="../shared/youtube-cats.js"></script>
+  <script src="../shared/quick-setups.js"></script>
+  <script src="setup.js"></script>
+</body>
+</html>

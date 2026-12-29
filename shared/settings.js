@@ -76,6 +76,7 @@ ANM.DEFAULTS = {
   ytStrict: 'off',         // Extra focus: off | one (one video, then a rest) | list (only Watch later and Saved) | timed (videos only inside a session)
   ytStrictRest: 30,        // One thing: minutes YouTube rests once you're done
   ytFocusTheme: 'same',    // same (as Browser Buddy) | a Focus-only look (clean, cleanDark, paper) | any Browser Buddy theme
+  ytMySetup: null,         // your own mix, kept when you try a quick setup (shared/quick-setups.js)
   ytCards: null,           // how videos look on the Focus screen: { corners, frame, shape, font, size, info } (shared/video-cards.js); null = Classic
   ytThumbSize: 'm',        // how big videos are on the Focus screen: s | m | l | xl
   ytTextSize: 'm',         // YouTube Focus text (titles, channels, buttons): m | l | xl | xxl
