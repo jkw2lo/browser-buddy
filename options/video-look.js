@@ -100,27 +100,37 @@ const VideoLook = {
     const theme = ANM.focusTheme(settings), c = { ...theme.colors };
     if (ANM.isHex(settings.ytCommentInk)) { c.ink = settings.ytCommentInk; c.muted = ANM.mixHex(c.ink, c.bg, 0.3); }
     const talk = settings.ytFocusComments, s = this.SAMPLES;
-    const said = [['@noodle', 'I made these twice this week.'], ['@sunday.sam', 'The flip at the end!'], ['@june', 'Saving this one for later.']];
+    const how = settings.ytCommentStyle || 'list', said = [['noodle', '2 days ago', 'I made these twice this week.', '1.2K'], ['sunday.sam', '5 months ago', 'The flip at the end!', '860'], ['june', '1 year ago', 'Saving this one for later.', '214']];
+    const lines = said.map(([who, when, t, n]) => `<p><i style="color:${c.muted}">${ANM.YTComments.THUMB}${n}</i><small style="color:${c.muted}"><b>${who}</b> ${when}</small>${t}</p>`).join('');
     const page = this.view === 'browse'
       ? `<div class="grid three">${s.map((x, i) => this.card(x, i === 0 ? 'yes' : '')).join('')}</div>`
-      : `<div class="watch${talk ? '' : ' alone'}"><div class="top${+settings.ytBarStay === 0 ? ' faint' : ''}" data-part="bar"><span><b>${s[0][0]}</b><small>${s[0][1]}</small></span><i>☆</i></div>
+      : `<div class="watch${how === 'ticker' ? ' under' : ''}"><div class="top${+settings.ytBarStay === 0 ? ' faint' : ''}" data-part="bar"><span><b>${s[0][0]}</b><small>${s[0][1]}</small></span><i>☆</i></div>
           <div class="video"><img alt="" src="${this.art(s[0])}"><span class="play"></span></div>
-          <div class="talk" data-part="comments" style="color:${c.ink}">${talk ? said.map(([who, t]) => `<p><small style="color:${c.muted}">${who}</small>${t}</p>`).join('') : ''}</div></div>`;
+          <div class="talk ${how}" data-part="comments" style="color:${c.ink}">${talk ? `<div class="reel">${lines}${how === 'list' ? '' : lines}</div>` : ''}</div></div>`;
     root.innerHTML = `<style>${ANM.CARD_CSS}
       * { box-sizing: border-box; }
       .page { position: relative; background: var(--anm-bg); padding: 30px 40px 54px; font-family: var(--anm-font); color: var(--anm-ink); }
       .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+      [data-thumb="s"] .three { width: 72%; margin: 0 auto; }
+      [data-thumb="l"] .three { grid-template-columns: 1fr 1fr; } [data-thumb="xl"] .three { grid-template-columns: minmax(0, 460px); justify-content: center; }
+      [data-thumb="l"] .card:nth-child(n+3), [data-thumb="xl"] .card:nth-child(n+2) { display: none; }
       .card { position: relative; min-width: 0; }
-      .watch { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px 20px; }
-      .watch.alone { grid-template-columns: minmax(0, 1fr) 40px; }
-      .top { grid-column: 1; display: flex; align-items: center; justify-content: space-between; min-height: 38px; font-size: 13px; line-height: 1.35; }
+      .watch { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px; gap: 12px 14px; margin: 0 -26px; }
+      .top { grid-column: 2; display: flex; align-items: center; justify-content: space-between; min-height: 38px; font-size: 13px; line-height: 1.35; }
       .top b, .top small { display: block; } .top small { font-size: 12px; } .top i { font-style: normal; font-size: 18px; }
       .top.faint { opacity: .45; }
-      .video { grid-column: 1; position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; }
+      .video { grid-column: 2; position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; }
       .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .play { position: absolute; left: 50%; top: 50%; translate: -35% -50%; border: solid transparent; border-width: 15px 0 15px 25px; border-left-color: #fff; }
-      .talk { grid-column: 2; grid-row: 2; font-size: 13px; line-height: 1.4; min-height: 60px; }
-      .talk p { margin: 0 0 14px; } .talk small { display: block; font-size: 11.5px; }
+      .talk { grid-column: 3; grid-row: 2; font-size: 11.5px; line-height: 1.4; min-height: 60px; height: 0; min-height: 100%; overflow: hidden; }
+      .talk p { margin: 0 0 14px; } .talk small { display: block; font-size: 10.5px; }
+      .talk p i { float: right; display: flex; align-items: center; gap: 2px; margin-left: 6px; font: 400 10.5px/1.4 var(--anm-font); } .talk svg { width: 11px; height: 11px; }
+      .talk.ticker { grid-column: 2; grid-row: 3; height: 22px; min-height: 22px; }
+      .ticker .reel { display: flex; width: max-content; } .ticker p { display: flex; gap: 7px; margin: 0 34px 0 0; white-space: nowrap; } .ticker p i { order: 3; margin: 0; }
+      .roll .reel { animation: up 14s linear infinite; } .ticker .reel { animation: along 18s linear infinite; }
+      .talk:hover .reel { animation-play-state: paused; }
+      @keyframes up { to { transform: translateY(-50%); } } @keyframes along { to { transform: translateX(-50%); } }
+      @media (prefers-reduced-motion: reduce) { .reel { animation: none !important; } }
       .dot { all: unset; position: absolute; z-index: 3; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
         background: var(--accent); border: 3px solid #fff; box-sizing: border-box; box-shadow: 0 2px 8px rgba(0,0,0,.35); transition: scale .15s ease; }
       .dot::after { content: attr(data-name); position: absolute; left: 50%; top: 27px; translate: -50% 0; white-space: nowrap; padding: 2px 8px; border-radius: 999px; background: #1c1c1c; color: #fff;
@@ -130,7 +140,7 @@ const VideoLook = {
       .dot[aria-pressed="true"] { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent), 0 2px 8px rgba(0,0,0,.35); }
       .dot:focus-visible { outline: 3px solid #1c1c1c; outline-offset: 3px; }
       .ring { position: absolute; z-index: 2; border: 2px dashed var(--accent); border-radius: 10px; pointer-events: none; }
-      @media (max-width: 620px) { .three { grid-template-columns: 1fr 1fr; } .card:nth-child(3) { display: none; } .watch { grid-template-columns: minmax(0, 1fr) 120px; } }
+      @media (max-width: 620px) { :is([data-thumb="s"], [data-thumb="m"]) .three { grid-template-columns: 1fr 1fr; } .card:nth-child(3) { display: none; } .watch { grid-template-columns: 0 minmax(0, 1fr) 96px; } }
       @media (prefers-reduced-motion: reduce) { .dot, .dot::after { transition: none; } }
     </style><div class="page">${page}<div class="ring" hidden></div></div>`;
     const box = root.querySelector('.page');
@@ -171,9 +181,24 @@ const VideoLook = {
     const box = $('videoPanel'), a = this.AREAS[this.area];
     const focused = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     if (box.dataset.area !== this.area) { box.innerHTML = ''; box.dataset.area = this.area; }
+    const chips = (label, list, to = box) => {
+      const row = el('div', { class: 'focus-looks', role: 'radiogroup', 'aria-label': label });
+      for (const c of list) {
+        const b = el('button', { type: 'button', role: 'radio', class: 'look' + (c.pic ? '' : ' plain'), 'aria-checked': String(!!c.on), 'data-key': 'video:' + c.key }, `${c.pic || ''}<span>${ANM.escapeHTML(c.name)}</span>`);
+        b.addEventListener('click', () => save(c.patch));
+        row.appendChild(b);
+      }
+      to.append(el('b', { class: 'fg-title' }, label), row);
+    };
     if (a.cards) {
       const look = ANM.cardLook(settings);
-      if (!box.children.length) for (const key of a.cards) box.append(el('b', { class: 'fg-title' }, ANM.CARD_OPTIONS[key].label), el('div', { id: 'videoTiles-' + key, role: 'radiogroup', 'aria-label': ANM.CARD_OPTIONS[key].label }));
+      if (!box.children.length && this.area === 'picture') box.append(el('div', { id: 'videoSize' }));
+      if (box.children.length < 2) for (const key of a.cards) box.append(el('b', { class: 'fg-title' }, ANM.CARD_OPTIONS[key].label), el('div', { id: 'videoTiles-' + key, role: 'radiogroup', 'aria-label': ANM.CARD_OPTIONS[key].label }));
+      if (this.area === 'picture') {
+        $('videoSize').innerHTML = '';
+        chips('Size', ANM.THUMB_SIZES.map(([v, name]) => ({ key: 'thumb' + v, name, on: ANM.thumbSize(settings) === v, patch: { ytThumbSize: v } })), $('videoSize'));
+        if (focused) box.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+      }
       for (const key of a.cards) {
         const host = $('videoTiles-' + key), root = host.shadowRoot || host.attachShadow({ mode: 'open' });
         this.tiles(root, ANM.CARD_OPTIONS[key].choices.map(([v, name]) => ({ key: v, name, on: look[key] === v, look: this.tryOn(this.cards({ [key]: v })), pick: () => save(this.cards({ [key]: v })) })), ['font', 'size', 'info'].includes(key) ? 'words' : '');
@@ -182,15 +207,6 @@ const VideoLook = {
     }
     box.innerHTML = '';
     const page = ANM.focusTheme(settings).colors;
-    const chips = (label, list) => {
-      const row = el('div', { class: 'focus-looks', role: 'radiogroup', 'aria-label': label });
-      for (const c of list) {
-        const b = el('button', { type: 'button', role: 'radio', class: 'look' + (c.pic ? '' : ' plain'), 'aria-checked': String(!!c.on), 'data-key': 'video:' + c.key }, `${c.pic || ''}<span>${ANM.escapeHTML(c.name)}</span>`);
-        b.addEventListener('click', () => save(c.patch));
-        row.appendChild(b);
-      }
-      box.append(el('b', { class: 'fg-title' }, label), row);
-    };
     const colour = (label, key, value, reset) => {
       const row = el('div', { class: 'snooze-row' }), l = el('label', {}, label + ' '), i = el('input', { type: 'color', 'data-key': 'video:' + key });
       i.value = value;
@@ -216,6 +232,7 @@ const VideoLook = {
     } else {
       chips('Comments', [[true, 'Open from the right side'], [false, 'No comments']].map(([v, name]) => ({ key: 'talk' + v, name, on: !!settings.ytFocusComments === v, patch: { ytFocusComments: v } })));
       if (settings.ytFocusComments) {
+        chips('How they show', ANM.COMMENT_STYLES.map(([v, name]) => ({ key: 'how' + v, name, on: (settings.ytCommentStyle || 'list') === v, patch: { ytCommentStyle: v } })));
         const own = ANM.isHex(settings.ytCommentInk), row = colour('Text colour', 'ytCommentInk', own ? settings.ytCommentInk : page.ink, 'Pick it for me');
         if (own && ANM.contrast(settings.ytCommentInk, page.bg) < 3) row.appendChild(el('span', { class: 'snooze-note', role: 'status' }, 'That text will be hard to read on this background.'));
       }

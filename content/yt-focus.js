@@ -185,33 +185,37 @@ ANM.YTFocus = {
     else this.hideBar();
   },
 
-  // The comments panel: YouTube's own comments (so sorting, replies and timestamps work), lifted out of
-  // the hidden page by CSS and set beside the video. Nothing else from the page comes with them.
+  // Opening the comments: YouTube's own section is put to work out of sight (it does the loading), and
+  // content/yt-comments.js draws them in the margin. The video doesn't move, except in a narrow window.
   layoutComments(playerOn) {
     const html = document.documentElement, open = !!(playerOn && this.commentsOpen);
-    if (open) {
-      this.paintComments();
-      // Pinned apps on the right edge keep their own strip, so they never cover a comment.
-      const dock = document.querySelector('anm-apps-dock.right:not(.tuck)');
-      const r = dock && dock.getBoundingClientRect();
-      html.style.setProperty('--anm-fc-gutter', (r && r.width ? Math.round(window.innerWidth - r.left) + 10 : 16) + 'px');
-    }
-    const was = html.hasAttribute('data-anm-fp-comments');
     const host = open ? this.commentsHost() : null;
     if (this.chatEl && this.chatEl !== host) {
       this.chatEl.removeAttribute('data-anm-chat');
+      this.chatEl.removeAttribute('inert');
       const p = this.chatEl.closest(this.COMMENTS_PANEL);
       if (p) p.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_HIDDEN');
     }
     this.chatEl = host;
     const panel = host && host.closest(this.COMMENTS_PANEL);
-    if (host) host.setAttribute('data-anm-chat', '');
+    if (host) { host.setAttribute('data-anm-chat', ''); host.setAttribute('inert', ''); }
     if (panel) panel.setAttribute('visibility', 'ENGAGEMENT_PANEL_VISIBILITY_EXPANDED'); // YouTube loads the comments when it opens
     if (open) html.setAttribute('data-anm-fp-comments', panel ? 'panel' : ''); else html.removeAttribute('data-anm-fp-comments');
-    if (was !== open) [60, 400].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
+    const low = open && window.innerWidth <= 900 && this.chatStyle() !== 'ticker', was = html.hasAttribute('data-anm-fp-low');
+    html.toggleAttribute('data-anm-fp-low', low);
+    if (was !== low) [60, 400].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
+    if (!this.barRoot) return;
+    if (host) { this.startChat(); this.paintComments(); } else this.stopChat();
   },
 
   toggleComments(open = !this.commentsOpen) {
+    if (open && !this.commentsHost()) { // nothing to open (some live streams, comments turned off): say so for a moment
+      const hint = this.barRoot.querySelector('.chat .hint');
+      hint.textContent = 'No comments';
+      clearTimeout(this.noChat);
+      this.noChat = setTimeout(() => { hint.textContent = 'Comments'; }, 2500);
+      return;
+    }
     this.commentsOpen = open;
     this.routePlayer();
     if (this.bar) this.updateBar();
@@ -219,9 +223,11 @@ ANM.YTFocus = {
 
   // The comments' colours: readable on whatever the page's background really is, or your own text colour.
   paintComments() {
+    if (!this.talk) return;
     const c = { ...this.screenTheme().colors }, own = this.settings.ytCommentInk;
     if (ANM.isHex(own)) { c.ink = own; c.muted = ANM.mixHex(own, c.bg, 0.3); }
-    for (const k of ['bg', 'surface', 'ink', 'muted', 'accent', 'soft', 'border']) document.documentElement.style.setProperty('--anm-fc-' + k, c[k]);
+    this.talk.style.setProperty('--tk-ink', c.ink);
+    this.talk.style.setProperty('--tk-muted', c.muted);
   },
 
   // The look, on the background that's actually on screen. It should be the look's own, but YouTube (dark
@@ -255,6 +261,21 @@ ANM.YTFocus = {
     if (this.commentsOpen) this.paintComments();
   },
 
+  // A click right of the video but not on the comments closes them, the way a click there opened them.
+  clickBeside(e) {
+    if (!this.barShown || !e.isTrusted || e.button || !document.documentElement.hasAttribute('data-anm-fp-comments')) return;
+    const p = document.querySelector('ytd-watch-flexy #movie_player'), c = this.talk && this.talk.getBoundingClientRect();
+    if (!p || !c || e.clientX <= p.getBoundingClientRect().right) return;
+    if (e.clientX >= c.left && e.clientX <= c.right && e.clientY >= c.top && e.clientY <= c.bottom) return;
+    // Not for buttons, pinned apps, or YouTube's menus and dialogs (or a click that only closes one).
+    if (e.composedPath().some((n) => n.matches && n.matches('button, a, .talk, anm-apps-dock, ytd-comments, ytd-popup-container, tp-yt-iron-dropdown, tp-yt-paper-dialog'))) return;
+    if ([...document.querySelectorAll('tp-yt-iron-dropdown, tp-yt-paper-dialog')].some((m) => m.getClientRects().length)) return;
+    if (String(getSelection())) return; // the end of selecting some text
+    e.preventDefault();
+    e.stopPropagation();
+    this.toggleComments(false);
+  },
+
   // Esc closes the panel, unless it's meant for a comment being written or one of YouTube's menus.
   escapeComments(e) {
     if (!document.documentElement.hasAttribute('data-anm-fp-comments')) return;
@@ -267,7 +288,8 @@ ANM.YTFocus = {
   // YouTube has two places for comments: the section under the video, and (in some layouts and accounts)
   // a side panel, in which case the section stays marked hidden. This is the one in use, or null: live streams
   // and some videos have neither. The mark also comes off a moment after the page loads, so it's watched.
-  COMMENTS_PANEL: 'ytd-watch-flexy ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"]',
+  // (Accounts can get different layouts, so any panel with comments in it will do.)
+  COMMENTS_PANEL: 'ytd-watch-flexy ytd-engagement-panel-section-list-renderer',
   commentsHost() {
     const el = document.querySelector('ytd-watch-flexy ytd-comments#comments');
     if (el && el !== this.commentsEl) {
@@ -277,7 +299,8 @@ ANM.YTFocus = {
       this.commentsWatch.observe(el, { attributes: true, attributeFilter: ['hidden'] });
     }
     if (el && !el.hidden) return el;
-    return document.querySelector(this.COMMENTS_PANEL + ' ytd-comments');
+    return document.querySelector(this.COMMENTS_PANEL + '[target-id*="comment"] ytd-comments') || document.querySelector(this.COMMENTS_PANEL + ' ytd-comments')
+      || (el && document.querySelector('ytd-watch-flexy[response-has-comments]') ? el : null);
   },
 
   // Opening a video loads YouTube's whole page, which first paints a grey outline of its usual
@@ -343,14 +366,19 @@ ANM.YTFocus = {
     set('--left', left + 'px');
     set('--right', right + 'px');
     this.bar.classList.toggle('slim', right < 72); // no room for "Comments" lying flat
-    // The words always show in the same spot: halfway down, or just above (or below) apps pinned to that edge.
-    for (const [side, key] of [['left', '--yl'], ['right', '--yr']]) {
-      const dock = document.querySelector('anm-apps-dock.' + side), d = dock && dock.getBoundingClientRect();
-      const gap = side === 'right' && right < 72 ? 52 : 28; // "Comments" stands upright in a thin space
-      let y = '50%';
-      if (d && d.width) y = Math.round(d.top - gap > 90 ? d.top - gap : d.bottom + gap) + 'px';
-      set(key, y);
+    // In a narrow window the comments open under the video, where "Back" would cover them: it stops above them.
+    this.placeChat();
+    const c = document.documentElement.hasAttribute('data-anm-fp-low') && this.talk && !this.talk.hidden && this.talk.getBoundingClientRect();
+    set('--low', c && c.width && c.left < left ? Math.max(0, Math.round(window.innerHeight - c.top + 8)) + 'px' : '0px');
+    // Both words sit at the same height, halfway down. Only pinned apps right in the middle move them, together.
+    const mid = window.innerHeight / 2, gap = right < 72 ? 52 : 28; // ("Comments" stands upright in a thin space)
+    let y = mid;
+    for (const dock of document.querySelectorAll('anm-apps-dock')) {
+      const d = dock.getBoundingClientRect();
+      if (d.width && d.top - gap < mid && d.bottom + gap > mid) y = d.top - gap > 90 ? d.top - gap : d.bottom + gap;
     }
+    if (c && c.width && c.left < left) y = Math.min(y, c.top - 30);
+    set('--y', Math.round(y) + 'px');
   },
 
   startTuckTimer() {
@@ -365,10 +393,10 @@ ANM.YTFocus = {
     if (!this.bar) {
       this.bar = document.createElement('anm-yt-focus-bar');
       const root = this.barRoot = this.bar.attachShadow({ mode: 'open' });
-      root.innerHTML = `<style>${this.BAR_CSS}</style>
+      root.innerHTML = `<style>${this.BAR_CSS}${this.CHAT_CSS}</style>
         <button type="button" class="side back"><span class="hint back-label">Back</span></button>
         <button type="button" class="side chat" hidden><span class="hint">Comments</span></button>
-        <button type="button" class="chat-hide" hidden>Hide comments</button>
+        <section class="talk" aria-label="Comments" hidden></section>
         <div class="edge"><div class="bar" role="banner">
           <div class="info"><div class="t"></div><div class="c"></div></div>
           <span class="clock" hidden></span>
@@ -394,7 +422,7 @@ ANM.YTFocus = {
       window.addEventListener('resize', () => this.placeSides());
       root.querySelector('.full').addEventListener('click', () => { this.fullPage = true; this.routePlayer(); });
       root.querySelector('.chat').addEventListener('click', () => this.toggleComments(true));
-      root.querySelector('.chat-hide').addEventListener('click', () => this.toggleComments(false));
+      window.addEventListener('click', (e) => this.clickBeside(e), true);
       root.querySelector('.pill').addEventListener('click', () => { this.fullPage = false; this.routePlayer(); });
       root.querySelector('.nope').addEventListener('click', () => this.barExclude());
       root.querySelector('.save').addEventListener('click', () => { if (this.barVideo) this.toggleSave(this.barVideo); });
@@ -471,9 +499,9 @@ ANM.YTFocus = {
     save.setAttribute('aria-label', save.title);
     put.title = later ? 'Remove from your Focus Watch later list' : 'Add to your Focus Watch later list';
     put.setAttribute('aria-label', put.title);
-    r.querySelector('.chat').hidden = !this.settings.ytFocusComments || !!this.commentsOpen || !this.commentsHost();
-    if (this.commentsOpen && this.commentsHost() !== this.chatEl) this.layoutComments(document.documentElement.hasAttribute('data-anm-focus-player'));
-    r.querySelector('.chat-hide').hidden = !this.commentsOpen;
+    r.querySelector('.chat').hidden = !this.settings.ytFocusComments || !!this.commentsOpen;
+    const talk = this.commentsHost(); // (also starts watching for the section to appear)
+    if (this.commentsOpen && talk !== this.chatEl) this.layoutComments(document.documentElement.hasAttribute('data-anm-focus-player'));
     this.bar.classList.toggle('chatting', !!this.commentsOpen);
     const nope = r.querySelector('.nope');
     nope.hidden = !info.channel;
@@ -909,6 +937,7 @@ ${this.FIT_HTML}
   },
 
   card(v, i, big, opts = {}) {
+    big = big || ['l', 'xl'].includes(this.settings.ytThumbSize); // a sharper picture for bigger cards
     const esc = ANM.escapeHTML;
     const a = document.createElement('article');
     a.className = 'card';
@@ -1235,6 +1264,7 @@ ${this.FIT_HTML}
     if (document.activeElement !== this.host || !this.root.activeElement || !this.root.activeElement.classList.contains('q')) this.$('.q').value = st.query;
     this.paintClear();
     grid.style.setProperty('--cols', Math.min(n, 4));
+    grid.style.setProperty('--small', Math.min(n, 5));
     more.innerHTML = '';
     status.textContent = '';
 
@@ -1873,6 +1903,7 @@ ${this.FIT_HTML}
     const st = this.roulette, n = this.count();
     const sec = this.$('.roulette'), grid = sec.querySelector('.grid');
     grid.style.setProperty('--cols', this.colsFor(n));
+    grid.style.setProperty('--small', n <= 5 ? n : Math.ceil(n / 2));
     grid.classList.toggle('solo', n === 1);
     const busyAll = loading >= n;
     grid.innerHTML = '';
@@ -1973,14 +2004,15 @@ ${this.FIT_HTML}
       /* The player sits centred in the window, with room for the bar above it, so it stays put when the bar fades. */
       html[data-anm-focus-player] { --anm-fp-top: 0px; --anm-fp-side: 0px; --anm-fp-pad: 80px; --anm-fp-room: calc(100vh - 136px); }
       /* Room either side for "Back" and "Comments". */
-      @media (max-width: 900px) { html[data-anm-focus-player] { --anm-fp-pad: 32px; } }
+      html[data-anm-focus-player]:not([data-anm-no-comments]) { --anm-fp-pad: max(120px, 10vw); } /* enough margin to read comments in */
+      @media (max-width: 900px) { html[data-anm-focus-player]:not(#anm) { --anm-fp-pad: 32px; } }
       html[data-anm-focus-player] [data-anm-fp-clear] { background: transparent !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #columns {
         justify-content: center !important; align-items: center !important; box-sizing: border-box !important; min-height: 100vh !important;
         padding: var(--anm-fp-top) 0 0 !important; transition: padding-top .3s ease; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #primary {
         box-sizing: border-box !important; margin: 0 auto !important; padding: 0 var(--anm-fp-pad) !important; min-width: 0 !important; flex: 0 1 auto !important; width: 100% !important;
-        max-width: min(1400px, calc(var(--anm-fp-room) * var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9) + 2 * var(--anm-fp-pad))) !important; }
+        max-width: min(calc(1240px + 2 * var(--anm-fp-pad)), calc(var(--anm-fp-room) * var(--ytd-watch-flexy-width-ratio, 16) / var(--ytd-watch-flexy-height-ratio, 9) + 2 * var(--anm-fp-pad))) !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]) #player-container-outer { max-width: none !important; }
       html[data-anm-focus-player] ytd-watch-flexy:not([fullscreen]):not([theater]) #movie_player { border-radius: 16px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.18); }
       /* Theater mode and narrow (one-column) windows move the player to the top of the page; frame it the same way. */
@@ -1997,46 +2029,20 @@ ${this.FIT_HTML}
       html[data-anm-no-comments] ytd-engagement-panel-section-list-renderer[target-id*="comments-section"] { display: none !important; }
       /* Comments: YouTube's own section, set beside the video (under it in a narrow window). The rest of
          the page's details stay invisible: only #comments is made visible again. */
-      html[data-anm-fp-comments] { --anm-fp-pad: 32px; --anm-fc-w: clamp(320px, 30vw, 440px); --anm-fp-side: calc(var(--anm-fc-w) + var(--anm-fc-gutter, 16px)); }
-      html[data-anm-fp-comments] ytd-watch-flexy { box-sizing: border-box !important; padding-right: var(--anm-fp-side) !important; }
-      /* (YouTube gives the column and the player minimum widths, which would run under the panel.) */
-      html[data-anm-fp-comments] ytd-watch-flexy :is(#columns, #player-container-outer) { min-width: 0 !important; }
-      html[data-anm-fp-comments] ytd-watch-flexy #below { display: block !important; visibility: hidden !important; overflow: clip !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+      /* YouTube's comments section, loading out of sight while content/yt-comments.js shows what's in it. */
+      html[data-anm-fp-comments] ytd-watch-flexy #below { display: block !important; visibility: hidden !important; position: absolute !important; overflow: clip !important; width: 100% !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
       html[data-anm-fp-comments] ytd-watch-flexy #below * { visibility: inherit; }
       /* The same for YouTube's side panel, in layouts that keep the comments there. */
-      html[data-anm-fp-comments="panel"] ytd-watch-flexy :is(#secondary, #panels) { display: block !important; visibility: hidden !important; position: static !important;
+      html[data-anm-fp-comments="panel"] ytd-watch-flexy :is(#secondary, #panels) { display: block !important; visibility: hidden !important; position: absolute !important;
         width: 0 !important; min-width: 0 !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
       html[data-anm-fp-comments="panel"] ytd-watch-flexy #secondary * { visibility: inherit; }
-      html[data-anm-fp-comments] ytd-watch-flexy ytd-comments[data-anm-chat] {
-        visibility: visible !important; position: fixed !important; z-index: 2000; box-sizing: border-box !important; margin: 0 !important;
-        top: 68px; bottom: 16px; right: var(--anm-fc-gutter, 16px); width: var(--anm-fc-w) !important; padding: 0 12px 18px 4px !important;
-        height: auto !important; min-height: 0 !important; max-height: none !important; text-shadow: 0 0 2px var(--anm-fc-bg), 0 0 5px var(--anm-fc-bg), 0 0 10px var(--anm-fc-bg); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: transparent transparent;
-        background: transparent !important; }
-      html[data-anm-fp-comments] ytd-watch-flexy ytd-comments[data-anm-chat]:hover { scrollbar-color: var(--anm-fc-border) transparent; }
-      /* In your colours, whichever of its own YouTube is using. */
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] :not([class*="ShapeNextFilled"], [class*="ShapeNextFilled"] *) { color: var(--anm-fc-ink) !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] :is(#published-time-text, #published-time-text *, #vote-count-middle, #sort-menu, #sort-menu *, #placeholder-area, #placeholder-area *, #pinned-comment-badge *, #toolbar *, #action-menu *, #replies ytd-button-renderer *) { color: var(--anm-fc-muted) !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] #content-text a { color: var(--anm-fc-ink) !important; text-decoration: underline; text-decoration-color: var(--anm-fc-accent); text-underline-offset: 2px; }
-      /* Quiet: on the page itself with no box around it, a small heading, and each comment's buttons only while you're on it. */
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] #count, html[data-anm-fp-comments] ytd-comments[data-anm-chat] #count * { font-size: 14px !important; line-height: 20px !important; font-weight: 650 !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comments-header-renderer { margin: 4px 0 18px !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] :is(#author-comment-badge, #author-comment-badge *) { background: transparent !important; } /* verified names: plain, like the rest */
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] #label-icon { display: none !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] :is(#pinned-comment-badge, #creator-heart, #sponsor-comment-badge, ytd-comments-entry-point-header-renderer) { display: none !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comment-view-model #toolbar > #vote-count-middle { order: -1; margin: 0 6px 0 8px !important; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comment-view-model #toolbar > :not(#vote-count-middle),
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comment-view-model #action-menu { opacity: 0; transition: opacity .15s ease; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comment-view-model:is(:hover, :focus-within) :is(#toolbar > *, #action-menu) { opacity: 1 !important; }
-      @media (hover: none) { html[data-anm-fp-comments] ytd-comments[data-anm-chat] ytd-comment-view-model :is(#toolbar > *, #action-menu) { opacity: 1 !important; } }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] svg { fill: currentColor; }
-      html[data-anm-fp-comments] ytd-comments[data-anm-chat] tp-yt-iron-dropdown :is(#contentWrapper, tp-yt-paper-listbox) { background: var(--anm-fc-surface) !important; }
-      @media (max-width: 900px) {
-        html[data-anm-fp-comments] { --anm-fp-side: 0px; --anm-fp-room: 42vh;
-          --anm-fc-vh: min(var(--anm-fp-room), calc((100vw - 64px) * 9 / 16)); }
-        html[data-anm-fp-comments] ytd-watch-flexy:not([fullscreen]) #columns { align-items: flex-start !important; padding-top: 72px !important; }
-        html[data-anm-fp-comments] ytd-watch-flexy:is([theater], :not([is-two-columns_])):not([fullscreen]) #full-bleed-container { margin-top: 72px !important; }
-        html[data-anm-fp-comments] ytd-watch-flexy ytd-comments[data-anm-chat] { top: calc(72px + var(--anm-fc-vh) + 16px); left: 32px; right: 32px; width: auto !important; }
-      }
+      html[data-anm-fp-comments] ytd-watch-flexy ytd-comments[data-anm-chat] { display: block !important; visibility: visible !important; opacity: 0 !important; pointer-events: none !important;
+        position: fixed !important; top: 0 !important; right: 0 !important; width: 420px !important; height: 100vh !important; min-height: 0 !important; max-height: none !important;
+        margin: 0 !important; overflow: hidden auto !important; }
+      /* A narrow window has no margin: the video moves up and the comments go under it. */
+      html[data-anm-fp-low] { --anm-fp-room: 42vh !important; }
+      html[data-anm-fp-low] ytd-watch-flexy:not([fullscreen]) #columns { align-items: flex-start !important; padding-top: 72px !important; }
+      html[data-anm-fp-low] ytd-watch-flexy:is([theater], :not([is-two-columns_])):not([fullscreen]) #full-bleed-container { margin-top: 72px !important; }
       /* Fullscreen: just the video. */
       html:has(ytd-watch-flexy[fullscreen]) anm-yt-focus-bar, html:fullscreen anm-yt-focus-bar { display: none !important; }`;
     (document.head || document.documentElement).appendChild(style);
@@ -2211,6 +2217,24 @@ ${this.FIT_HTML}
       font: 750 14px/1 var(--anm-font); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
     .back-pill:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 3px; }
 
+    /* Thumbnail size (Customize it yourself → Picture). Medium is the grid as it is; the others change how many fit in a row. */
+    [data-thumb="s"] .grid { grid-template-columns: repeat(var(--small, 5), minmax(0, 1fr)); min-width: 0; max-width: calc(var(--small, 5) * 210px - 22px); margin-left: auto; margin-right: auto; }
+    [data-thumb="s"] .grid.solo { max-width: 400px; }
+    [data-thumb="l"] .grid { --n: max(1, var(--cols) - 1); }
+    [data-thumb="xl"] .grid { --n: max(1, var(--cols) - 2); }
+    :is([data-thumb="l"], [data-thumb="xl"]) .grid { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-left: auto; margin-right: auto; }
+    [data-thumb="l"] .grid { max-width: calc(800px + (var(--n) - 1) * 9999px); } /* one in a row: not wall to wall */
+    [data-thumb="xl"] .grid { max-width: calc(940px + (var(--n) - 1) * 9999px); }
+    @media (max-width: 860px) {
+      [data-thumb="s"] .grid { grid-template-columns: repeat(min(var(--small, 5), 3), minmax(0, 1fr)); }
+      [data-thumb="l"] .grid { --n: min(max(1, var(--cols) - 1), 2); }
+      [data-thumb="xl"] .grid { --n: 1; }
+    }
+    @media (max-width: 560px) {
+      [data-thumb="s"] .grid { grid-template-columns: repeat(min(var(--small, 5), 2), minmax(0, 1fr)); }
+      :is([data-thumb="l"], [data-thumb="xl"]) .grid { --n: 1; }
+    }
+
     @media (max-width: 860px) {
       .grid { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); }
       .peek-btn { display: none; }
@@ -2264,30 +2288,27 @@ ${this.FIT_HTML}
     .edge { height: 64px; }
     .bar { display: flex; align-items: center; gap: 4px; height: 64px; color: var(--anm-ink); transition: opacity .3s ease;
       padding: 0 max(24px, min(var(--right, 32px), 50vw - 380px)) 0 max(24px, min(var(--left, 32px), 50vw - 380px)); }
-    :host(.chatting) .bar { padding-right: 148px; } /* clear of "Hide comments" */
     :host(.collapsed) { top: auto; right: auto; bottom: 16px; left: 16px; }
-    :host(.collapsed) :is(.edge, .side, .chat-hide) { display: none; }
+    :host(.collapsed) :is(.edge, .side) { display: none; }
     :host(.tucked:not(.open)) .bar { opacity: 0; pointer-events: none; }
     :host(:not(.collapsed)) .pill { display: none; }
     button { all: unset; cursor: pointer; font: inherit; }
     button:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 2px; }
     /* The spaces either side of the video. Nothing to see until the pointer is there. */
     .side { position: fixed; top: 0; bottom: 0; }
-    .back { left: 0; width: max(24px, calc(var(--left, 32px) - 8px)); }
+    .back { left: 0; bottom: var(--low, 0px); width: max(24px, calc(var(--left, 32px) - 8px)); }
     .chat { right: 0; width: max(24px, calc(var(--right, 32px) - 8px)); }
     .side:focus-visible { outline: none; }
-    .hint { position: absolute; top: var(--yl, 50%); left: 0; right: 0; transform: translateY(-50%); color: var(--anm-ink); font: 600 13px/1.2 var(--anm-font);
+    .hint { position: absolute; top: var(--y, 50%); left: 0; right: 0; transform: translateY(-50%); color: var(--anm-ink); font: 600 13px/1.2 var(--anm-font);
       text-align: center; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
-    .chat .hint { top: var(--yr, 50%); left: -6px; right: 6px; }
+    .chat .hint { left: -6px; right: 6px; }
     :host(.slim) .chat .hint { writing-mode: vertical-rl; display: grid; place-items: center; }
     .side:is(:hover, :focus-visible) .hint, :host(.near-left) .back .hint, :host(.near-right) .chat .hint { opacity: 1; }
     .side:focus-visible .hint { text-decoration: underline; text-underline-offset: 3px; }
     @media (hover: none) { .hint { opacity: .8; } }
-    .chat-hide { position: fixed; top: 0; right: 16px; height: 64px; padding: 0 12px; font: 600 13px/64px var(--anm-font); color: var(--anm-muted); }
-    .chat-hide:hover { color: var(--anm-ink); }
-    .side[hidden], .chat-hide[hidden] { display: none; }
+    .side[hidden] { display: none; }
     /* A soft edge in the page's colour: unseen on the page itself, but the words stay readable if anything else is behind them. */
-    .t, .c, .clock, .full, .hint, .chat-hide { text-shadow: 0 0 2px var(--anm-bg), 0 0 5px var(--anm-bg), 0 0 10px var(--anm-bg); }
+    .t, .c, .clock, .full, .hint { text-shadow: 0 0 2px var(--anm-bg), 0 0 5px var(--anm-bg), 0 0 10px var(--anm-bg); }
     .bar svg { filter: drop-shadow(0 0 2px var(--anm-bg)) drop-shadow(0 0 4px var(--anm-bg)); }
     .info { flex: 1; min-width: 0; }
     .info { padding-right: 16px; }
@@ -2315,5 +2336,5 @@ ${this.FIT_HTML}
     @media (max-width: 560px) { .bar { padding: 0 12px; } .full { display: none; } }`
 };
 
-Object.assign(ANM.YTFocus, ANM.YTStrict);
+Object.assign(ANM.YTFocus, ANM.YTStrict, ANM.YTComments);
 ANM.YTFocus.early();

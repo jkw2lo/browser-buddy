@@ -76,6 +76,7 @@ ANM.DEFAULTS = {
   ytStrictRest: 30,        // One thing: minutes YouTube rests once you're done
   ytFocusTheme: 'same',    // same (as Browser Buddy) | a Focus-only look (clean, cleanDark, paper) | any Browser Buddy theme
   ytCards: null,           // how videos look on the Focus screen: { corners, frame, shape, font, size, info } (shared/video-cards.js); null = Classic
+  ytThumbSize: 'm',        // how big videos are on the Focus screen: s | m | l | xl
   // Search categories (chips under the search bar), in order: [{ id, emoji, label, q, recent }].
   // null until first edited; until then they come from the two older settings below.
   ytFocusCategories: null,
@@ -90,6 +91,7 @@ ANM.DEFAULTS = {
   ytOneTab: true,          // while Focus is on, opening YouTube in another tab switches to the YouTube tab you have
   ytBarStay: 0,            // clean player: seconds the top bar shows when a video opens (0 = only when you point at the top, -1 = always)
   ytPageBg: '',            // Focus screen and clean player: your own background colour, '#rrggbb' ('' = the look's)
+  ytCommentStyle: 'list',  // comments beside a video: list (scroll them), roll (up the side by themselves), ticker (a moving line under the video)
   ytCommentInk: '',        // comments beside a video: your own text colour ('' = picked to suit the background)
   ytFocusEndReturn: true,  // while Focus is on, when a video ends: a 10-second ring, then back to Focus search
   ytFocusCleanPlayer: true, // while Focus is on, video pages show just the player (no description, Up next; comments on request)
