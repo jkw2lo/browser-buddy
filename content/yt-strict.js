@@ -241,7 +241,7 @@ ANM.YTStrict = {
       if (left) set(clock, this.clockText(left) + ' left');
       peek.classList.toggle('hold', !!kind);
       set(peek, !kind ? 'Regular YouTube' : left ? 'Hold to end early' : 'Hold for regular YouTube');
-      peek.title = !kind ? 'Show regular YouTube for now (the 🎯 Focus button brings this back)'
+      peek.title = !kind ? 'Show regular YouTube for now (the 🎯 button at the top brings this back)'
         : `Hold for ${this.HOLD_SECONDS} seconds`;
       if (this.lastGate === 'rest' && this.strict.one) {
         const mins = Math.max(1, Math.ceil((this.restEnds() - Date.now()) / 60e3));
