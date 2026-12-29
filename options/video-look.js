@@ -101,10 +101,10 @@ const VideoLook = {
     if (ANM.isHex(settings.ytCommentInk)) { c.ink = settings.ytCommentInk; c.muted = ANM.mixHex(c.ink, c.bg, 0.3); }
     const talk = settings.ytFocusComments, s = this.SAMPLES;
     const how = settings.ytCommentStyle || 'list', said = [['noodle', '2 days ago', 'I made these twice this week.', '1.2K'], ['sunday.sam', '5 months ago', 'The flip at the end!', '860'], ['june', '1 year ago', 'Saving this one for later.', '214']];
-    const lines = said.map(([who, when, t, n]) => `<p><i style="color:${c.muted}">${ANM.YTComments.THUMB}${n}</i><small style="color:${c.muted}"><b>${who}</b> ${when}</small>${t}</p>`).join('');
+    const lines = said.map(([who, when, t, n]) => `<p><i style="color:${c.muted}">${ANM.YTComments.THUMB}${n}</i>${settings.ytCommentMinimal ? `<span style="--tk-muted:${c.muted}">${ANM.YTComments.BUST}</span>` : `<small style="color:${c.muted}"><b>${who}</b> ${when}</small>`}${t}</p>`).join('');
     const page = this.view === 'browse'
       ? `<div class="grid three">${s.map((x, i) => this.card(x, i === 0 ? 'yes' : '')).join('')}</div>`
-      : `<div class="watch${how === 'ticker' ? ' under' : ''}"><div class="top${+settings.ytBarStay === 0 ? ' faint' : ''}" data-part="bar"><span><b>${s[0][0]}</b><small>${s[0][1]}</small></span><i>☆</i></div>
+      : `<div class="watch${how === 'ticker' ? ' under' : ''}"><div class="top${+settings.ytBarStay === 0 ? ' faint' : ''}" data-part="bar" style="color:${c.ink}"><span><b>${s[0][0]}</b><small>${s[0][1]}</small></span><i>☆</i></div>
           <div class="video"><img alt="" src="${this.art(s[0])}"><span class="play"></span></div>
           <div class="talk ${how}" data-part="comments" style="color:${c.ink}">${talk ? `<div class="reel">${lines}${how === 'list' ? '' : lines}</div>` : ''}</div></div>`;
     root.innerHTML = `<style>${ANM.CARD_CSS}
@@ -116,18 +116,19 @@ const VideoLook = {
       [data-thumb="l"] .card:nth-child(n+3), [data-thumb="xl"] .card:nth-child(n+2) { display: none; }
       .card { position: relative; min-width: 0; }
       .watch { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px; gap: 12px 14px; margin: 0 -26px; }
-      .top { grid-column: 2; display: flex; align-items: center; justify-content: space-between; min-height: 38px; font-size: 13px; line-height: 1.35; }
-      .top b, .top small { display: block; } .top small { font-size: 12px; } .top i { font-style: normal; font-size: 18px; }
+      .top { grid-column: 2; display: flex; align-items: center; justify-content: space-between; min-height: 38px; font-size: calc(13px * var(--tx, 1)); line-height: 1.35; }
+      .top b, .top small { display: block; } .top small { font-size: calc(12px * var(--tx, 1)); } .top i { font-style: normal; font-size: 18px; }
       .top.faint { opacity: .45; }
       .video { grid-column: 2; position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; }
       .video img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .play { position: absolute; left: 50%; top: 50%; translate: -35% -50%; border: solid transparent; border-width: 15px 0 15px 25px; border-left-color: #fff; }
-      .talk { grid-column: 3; grid-row: 2; font-size: 11.5px; line-height: 1.4; min-height: 60px; height: 0; min-height: 100%; overflow: hidden; }
-      .talk p { margin: 0 0 14px; } .talk small { display: block; font-size: 10.5px; }
-      .talk p i { float: right; display: flex; align-items: center; gap: 2px; margin-left: 6px; font: 400 10.5px/1.4 var(--anm-font); } .talk svg { width: 11px; height: 11px; }
-      .talk.ticker { grid-column: 2; grid-row: 3; height: 22px; min-height: 22px; }
+      .talk { grid-column: 3; grid-row: 2; font-size: calc(10px * var(--ctx, 1)); line-height: 1.4; min-height: 60px; height: 0; min-height: 100%; overflow: hidden; }
+      .talk p { margin: 0 0 14px; } .talk small { display: block; font-size: calc(9px * var(--ctx, 1)); }
+      .talk p i { float: right; display: flex; align-items: center; gap: 2px; margin-left: 6px; font: 400 calc(9px * var(--ctx, 1))/1.4 var(--anm-font); } .talk svg { width: 11px; height: 11px; }
+      .talk .tk-bust { width: .95em; height: .95em; margin-right: .4em; vertical-align: -.1em; fill: var(--tk-muted); }
+      .talk.ticker { grid-column: 2; grid-row: 3; height: 30px; min-height: 30px; }
       .ticker .reel { display: flex; width: max-content; } .ticker p { display: flex; gap: 7px; margin: 0 34px 0 0; white-space: nowrap; } .ticker p i { order: 3; margin: 0; }
-      .roll .reel { animation: up 14s linear infinite; } .ticker .reel { animation: along 18s linear infinite; }
+      .roll .reel { animation: up calc(14s / var(--speed, 1)) linear infinite; } .ticker .reel { animation: along calc(18s / var(--speed, 1)) linear infinite; }
       .talk:hover .reel { animation-play-state: paused; }
       @keyframes up { to { transform: translateY(-50%); } } @keyframes along { to { transform: translateX(-50%); } }
       @media (prefers-reduced-motion: reduce) { .reel { animation: none !important; } }
@@ -144,7 +145,7 @@ const VideoLook = {
       @media (prefers-reduced-motion: reduce) { .dot, .dot::after { transition: none; } }
     </style><div class="page">${page}<div class="ring" hidden></div></div>`;
     const box = root.querySelector('.page');
-    box.setAttribute('style', ANM.themeVars(theme));
+    box.setAttribute('style', ANM.themeVars(theme) + ANM.textVars(settings) + `--speed:${ANM.sizeOf(ANM.COMMENT_SPEEDS, settings.ytCommentSpeed)[2]};`);
     ANM.applyCardLook(box, settings);
     for (const [id, a] of Object.entries(this.AREAS)) {
       if (a.view !== this.view) continue;
@@ -190,13 +191,15 @@ const VideoLook = {
       }
       to.append(el('b', { class: 'fg-title' }, label), row);
     };
+    const textSize = (to) => chips('Text size, everywhere in Focus', ANM.TEXT_SIZES.map(([v, name]) => ({ key: 'text' + v, name, on: ANM.sizeOf(ANM.TEXT_SIZES, settings.ytTextSize)[0] === v, patch: { ytTextSize: v } })), to);
     if (a.cards) {
       const look = ANM.cardLook(settings);
-      if (!box.children.length && this.area === 'picture') box.append(el('div', { id: 'videoSize' }));
-      if (box.children.length < 2) for (const key of a.cards) box.append(el('b', { class: 'fg-title' }, ANM.CARD_OPTIONS[key].label), el('div', { id: 'videoTiles-' + key, role: 'radiogroup', 'aria-label': ANM.CARD_OPTIONS[key].label }));
-      if (this.area === 'picture') {
+      if (!box.children.length && this.area !== 'details') box.append(el('div', { id: 'videoSize' }));
+      if (!box.querySelector('[id^="videoTiles-"]')) for (const key of a.cards) box.append(el('b', { class: 'fg-title' }, ANM.CARD_OPTIONS[key].label), el('div', { id: 'videoTiles-' + key, role: 'radiogroup', 'aria-label': ANM.CARD_OPTIONS[key].label }));
+      if (this.area !== 'details') {
         $('videoSize').innerHTML = '';
-        chips('Size', ANM.THUMB_SIZES.map(([v, name]) => ({ key: 'thumb' + v, name, on: ANM.thumbSize(settings) === v, patch: { ytThumbSize: v } })), $('videoSize'));
+        if (this.area === 'title') textSize($('videoSize'));
+        else chips('Size', ANM.THUMB_SIZES.map(([v, name]) => ({ key: 'thumb' + v, name, on: ANM.thumbSize(settings) === v, patch: { ytThumbSize: v } })), $('videoSize'));
         if (focused) box.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
       }
       for (const key of a.cards) {
@@ -221,6 +224,10 @@ const VideoLook = {
       box.appendChild(row);
       return row;
     };
+    const ink = () => {
+      const own = ANM.isHex(settings.ytCommentInk), row = colour('Text colour (title, buttons and comments)', 'ytCommentInk', own ? settings.ytCommentInk : page.ink, 'Pick it for me');
+      if (own && ANM.contrast(settings.ytCommentInk, page.bg) < 3) row.appendChild(el('span', { class: 'snooze-note', role: 'status' }, 'That text will be hard to read on this background.'));
+    };
     if (this.area === 'page' || this.area === 'backdrop') {
       chips('Colours', ANM.FOCUS_THEME_ORDER.map((id) => {
         const t = ANM.lookTheme(id, settings);
@@ -229,12 +236,16 @@ const VideoLook = {
       colour('Or your own background', 'ytPageBg', page.bg, 'Undo');
     } else if (this.area === 'bar') {
       chips('Show the title and buttons', ANM.BAR_STAY.map(([v, name]) => ({ key: 'stay' + v, name, on: +settings.ytBarStay === v, patch: { ytBarStay: v } })));
+      textSize();
+      ink();
     } else {
-      chips('Comments', [[true, 'Open from the right side'], [false, 'No comments']].map(([v, name]) => ({ key: 'talk' + v, name, on: !!settings.ytFocusComments === v, patch: { ytFocusComments: v } })));
+      chips('Comments', [[true, 'Show comments'], [false, 'No comments']].map(([v, name]) => ({ key: 'talk' + v, name, on: !!settings.ytFocusComments === v, patch: { ytFocusComments: v } })));
       if (settings.ytFocusComments) {
+        chips('Text size', ANM.COMMENT_SIZES.map(([v, name]) => ({ key: 'talksize' + v, name, on: ANM.sizeOf(ANM.COMMENT_SIZES, settings.ytCommentSize)[0] === v, patch: { ytCommentSize: v } })));
+        chips('What each one shows', [[false, 'Name, date and comment'], [true, 'Minimal: just the comment']].map(([v, name]) => ({ key: 'minimal' + v, name, on: !!settings.ytCommentMinimal === v, patch: { ytCommentMinimal: v } })));
         chips('How they show', ANM.COMMENT_STYLES.map(([v, name]) => ({ key: 'how' + v, name, on: (settings.ytCommentStyle || 'list') === v, patch: { ytCommentStyle: v } })));
-        const own = ANM.isHex(settings.ytCommentInk), row = colour('Text colour', 'ytCommentInk', own ? settings.ytCommentInk : page.ink, 'Pick it for me');
-        if (own && ANM.contrast(settings.ytCommentInk, page.bg) < 3) row.appendChild(el('span', { class: 'snooze-note', role: 'status' }, 'That text will be hard to read on this background.'));
+        if (['roll', 'ticker'].includes(settings.ytCommentStyle)) chips('Speed', ANM.COMMENT_SPEEDS.map(([v, name]) => ({ key: 'speed' + v, name, on: ANM.sizeOf(ANM.COMMENT_SPEEDS, settings.ytCommentSpeed)[0] === v, patch: { ytCommentSpeed: v } })));
+        ink();
       }
     }
     if (focused) box.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();

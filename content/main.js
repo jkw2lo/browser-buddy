@@ -11,6 +11,7 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
   if (ANM.YTFocus) ANM.YTFocus.start(settings);
   const host = location.hostname.replace(/^www\./, '');
   const paused = !settings.enabled || ANM.isPaused(settings, host);
+  if (ANM.Amazon) ANM.Amazon.start(settings, paused);
   // Read by page-guard.js (in the page's world) to decide whether to cancel window.open.
   document.documentElement.setAttribute('data-anm-popups', paused ? 'allow' : settings.popupMode);
   // Also for page-guard.js, which runs before settings are read: remember it for the next page load.

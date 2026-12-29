@@ -84,6 +84,7 @@
         "content/reddit.js",
         "content/sites.js",
         "content/google.js",
+        "content/amazon.js",
         "content/video.js",
         "content/reminders.js",
         "content/youtube.js",

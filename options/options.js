@@ -370,6 +370,7 @@ function renderFocus() {
   renderYTFocus();
 
   $('ytHideShorts').checked = settings.ytHideShorts;
+  $('amazonFocus').checked = settings.amazonFocus;
   $('ytShortsAsVideos').checked = settings.ytShortsAsVideos;
   $('ytHideMixes').checked = settings.ytHideMixes;
   $('ytFilterOn').checked = settings.ytFilterOn;
@@ -759,7 +760,7 @@ function wireFocus() {
   });
 
   const bool = (id) => $(id).addEventListener('change', (e) => save({ [id]: e.target.checked }));
-  ['trackingOn', 'ytHideShorts', 'ytShortsAsVideos', 'ytHideMixes', 'ytFilterOn', 'ytFilterSidebar'].forEach(bool);
+  ['amazonFocus', 'trackingOn', 'ytHideShorts', 'ytShortsAsVideos', 'ytHideMixes', 'ytFilterOn', 'ytFilterSidebar'].forEach(bool);
   $('shortsLimit').addEventListener('change', (e) => save({ shortsLimit: +e.target.value }));
   $('youtubeLimit').addEventListener('change', (e) => save({ youtubeLimit: +e.target.value }));
   $('ytSurprise').addEventListener('change', (e) => save({ ytSurprise: +e.target.value }));

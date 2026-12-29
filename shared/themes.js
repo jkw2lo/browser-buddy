@@ -165,11 +165,11 @@ ANM.contrast = (a, b) => {
 };
 
 // A theme moved onto another background: its own text and accent where they still show up, otherwise
-// near-white or near-black.
+// white or near-black.
 ANM.themeOn = function (theme, bg) {
   const c = theme.colors;
   if (bg.toLowerCase() === c.bg.toLowerCase()) return theme;
-  const plain = ANM.contrast('#f1f1f1', bg) >= ANM.contrast('#0f0f0f', bg) ? '#f1f1f1' : '#0f0f0f';
+  const plain = ANM.contrast('#ffffff', bg) >= ANM.contrast('#0f0f0f', bg) ? '#ffffff' : '#0f0f0f';
   const ink = ANM.contrast(c.ink, bg) >= 4.5 ? c.ink : plain;
   const keep = ANM.contrast(c.accent, bg) >= 2;
   return {

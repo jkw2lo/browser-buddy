@@ -6,7 +6,9 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.YTComments = {
   THUMB: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 9 9.4 2.9c1.2 0 2 .9 1.8 2.1L10.700 8h4.500c1.100 0 1.900 1 1.600 2.100l-1.300 5.200c-.2.900-1 1.500-1.900 1.500H6.200zM3 9h3.200v7.800H3z" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linejoin="round"/></svg>',
+  BUST: '<svg class="tk-bust" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.4" r="3.9"/><path d="M2.6 18.2c0-4 3.300-6.300 7.400-6.300s7.400 2.300 7.400 6.300z"/></svg>',
   ROLL_MAX: 30,
+  BESIDE: 38, // px kept clear right of the comments, to click on to close them
 
   // 'list' (scroll it yourself), 'roll' (up the side) or 'ticker' (a line under the video).
   chatStyle() {
@@ -16,11 +18,12 @@ ANM.YTComments = {
   },
 
   startChat() {
-    const talk = this.talk = this.barRoot.querySelector('.talk'), style = this.chatStyle();
-    if (this.talkFor === this.chatEl && this.talkStyle === style && !talk.hidden) { this.placeChat(); return; }
+    const talk = this.talk = this.barRoot.querySelector('.talk'), style = this.chatStyle(), minimal = !!this.settings.ytCommentMinimal;
+    if (this.talkFor === this.chatEl && this.talkStyle === style && this.talkMinimal === minimal && !talk.hidden) { this.placeChat(); return; }
     this.stopChat();
     this.talkFor = this.chatEl;
     this.talkStyle = style;
+    this.talkMinimal = minimal;
     this.talkSince = Date.now();
     talk.className = 'talk ' + style;
     talk.innerHTML = '<div class="reel"></div><p class="tk-note">Loading comments…</p>';
@@ -38,6 +41,7 @@ ANM.YTComments = {
   },
 
   stopChat() {
+    for (const dock of document.querySelectorAll('anm-apps-dock')) dock.removeAttribute('data-aside');
     clearInterval(this.talkTimer);
     if (this.reelRun) this.reelRun.cancel();
     this.reelRun = null;
@@ -55,29 +59,28 @@ ANM.YTComments = {
 
   /* ---------- where it goes ---------- */
 
-  // In the margin right of the video, clear of apps pinned there. In a narrow window there's no margin, so the
+  // In the margin right of the video, exactly as tall as it, as wide at every text size, and never up to the edge
+  // of the window. Apps pinned there slide out of the way meanwhile. In a narrow window there's no margin, so the
   // list goes under the video. The ticker always goes under it.
   placeChat() {
     const talk = this.talk, p = document.querySelector('ytd-watch-flexy #movie_player');
     if (!talk || talk.hidden || !p) return;
     const v = p.getBoundingClientRect(), W = document.documentElement.clientWidth, H = window.innerHeight;
-    let box;
+    const dock = document.querySelector('anm-apps-dock.right');
+    let box, aside = false;
     if (this.talkStyle === 'ticker') {
-      const room = Math.max(44, H - v.bottom);
-      box = { left: v.left, top: Math.min(H - 42, v.bottom + (room - 40) / 2), width: v.width, height: 40 };
+      const room = Math.max(44, H - v.bottom), height = 40;
+      box = { left: v.left, top: Math.min(H - height - 2, v.bottom + (room - height) / 2), width: v.width, height };
     } else if (document.documentElement.hasAttribute('data-anm-fp-low')) {
       box = { left: 32, top: v.bottom + 16, width: W - 64, height: H - v.bottom - 32 };
     } else {
       const left = v.right + 12;
-      let width = Math.min(340, W - left - 10), top = Math.max(64, v.top), bottom = H - 52;
-      const dock = document.querySelector('anm-apps-dock.right:not(.tuck)'), d = dock && dock.getBoundingClientRect();
-      if (d && d.width && d.left < left + width) {
-        if (d.left - 10 - left >= 130) width = d.left - 10 - left;
-        else if (d.top - top >= bottom - d.bottom) bottom = Math.min(bottom, d.top - 14);
-        else top = Math.max(top, d.bottom + 14);
-      }
+      const top = Math.max(0, v.top), bottom = Math.min(H, v.bottom), d = dock && dock.getBoundingClientRect();
+      const width = Math.min(300, W - left - this.BESIDE);
+      aside = !!(d && d.width && d.left < left + width + 6 && d.top < bottom && d.bottom > top);
       box = { left, top, width, height: bottom - top };
     }
+    if (dock) dock.toggleAttribute('data-aside', aside);
     for (const k in box) talk.style[k] = Math.max(0, Math.round(box[k])) + 'px';
   },
 
@@ -116,10 +119,13 @@ ANM.YTComments = {
     row.className = 'tk';
     const meta = add(row, 'div', 'tk-meta');
     if (c.likes && c.likes !== '0') { const up = add(meta, 'span', 'tk-up'); up.innerHTML = this.THUMB; add(up, 'span', '', c.likes); up.title = c.likes + ' likes'; }
-    const who = add(row, 'div', 'tk-who');
-    add(who, 'b', '', c.name);
-    add(who, 'span', '', ' ' + c.when);
-    add(row, 'p', 'tk-text', c.text);
+    if (!this.talkMinimal) {
+      const who = add(row, 'div', 'tk-who');
+      add(who, 'b', '', c.name);
+      add(who, 'span', '', ' ' + c.when);
+    }
+    const said = add(row, 'p', 'tk-text', c.text);
+    if (this.talkMinimal) said.insertAdjacentHTML('afterbegin', this.BUST);
     if (thread && c.replies) {
       const b = add(meta, 'button', 'tk-more', '+'), subs = add(row, 'div', 'tk-subs');
       b.type = 'button';
@@ -176,7 +182,7 @@ ANM.YTComments = {
   // The top comments, moving by themselves and starting over at the end. The pointer holds them still.
   rollChat(reel, list) {
     const across = this.talkStyle === 'ticker', talk = this.talk;
-    const sig = list.length + ':' + (across ? '' : talk.clientWidth);
+    const sig = list.length + ':' + (across ? '' : talk.clientWidth) + ':' + this.settings.ytCommentSize;
     if (sig === this.reelSig) return;
     this.reelSig = sig;
     const was = this.reelRun ? (this.reelRun.currentTime || 0) : 0;
@@ -192,33 +198,35 @@ ANM.YTComments = {
     for (const n of half) n.setAttribute('aria-hidden', 'true');
     reel.append(...half);
     const step = across ? half[0].offsetLeft - reel.children[0].offsetLeft : half[0].offsetTop - reel.children[0].offsetTop;
-    const speed = across ? 60 : 24; // px a second
+    const speed = across ? 60 : 24; // px a second, at Normal
     this.reelRun = reel.animate([{ transform: 'none' }, { transform: across ? `translateX(-${step}px)` : `translateY(-${step}px)` }], { duration: step / speed * 1000, iterations: Infinity });
+    this.reelRun.playbackRate = ANM.sizeOf(ANM.COMMENT_SPEEDS, this.settings.ytCommentSpeed)[2];
     this.reelRun.currentTime = was;
     if (this.talkHeld) this.reelRun.pause();
   },
 
   CHAT_CSS: `
-    .talk { position: fixed; box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; color: var(--tk-ink, var(--anm-ink)); font: 400 12px/1.42 var(--anm-font); text-shadow: none; }
+    .talk { position: fixed; box-sizing: border-box; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; color: var(--tk-ink, var(--anm-ink)); font: 400 calc(12px * var(--ctx, 1))/1.42 var(--anm-font); text-shadow: none; }
     .talk[hidden], :host(.collapsed) .talk { display: none; }
-    .tk { display: flow-root; margin: 0 0 16px; overflow-wrap: anywhere; }
-    .tk-who { color: var(--tk-muted, var(--anm-muted)); font-size: 11px; }
+    .tk { display: flow-root; margin: 0 0 16px; overflow-wrap: break-word; }
+    .tk-who { color: var(--tk-muted, var(--anm-muted)); font-size: calc(11px * var(--ctx, 1)); }
     .tk-who b { font-weight: 650; margin-right: 4px; } .tk-who span { display: inline-block; }
     .tk-text { margin: 2px 0 0; white-space: pre-wrap; }
-    .tk-meta { float: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin: 0 0 2px 8px; color: var(--tk-muted, var(--anm-muted)); font-size: 11px; }
+    .tk-meta { float: right; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin: 0 0 2px 8px; color: var(--tk-muted, var(--anm-muted)); font-size: calc(11px * var(--ctx, 1)); }
+    .tk-bust { width: .95em; height: .95em; margin-right: .4em; vertical-align: -.1em; fill: var(--tk-muted, var(--anm-muted)); }
     .tk-up { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-    .tk-up svg { width: 12px; height: 12px; flex: none; }
-    .tk-more { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 system-ui, sans-serif; color: var(--tk-ink, var(--anm-ink)); background: var(--anm-soft); text-shadow: none; }
+    .tk-up svg { width: calc(12px * var(--ctx, 1)); height: calc(12px * var(--ctx, 1)); flex: none; }
+    .tk-more { width: calc(18px * var(--ctx, 1)); height: calc(18px * var(--ctx, 1)); border-radius: 50%; display: grid; place-items: center; font: 600 calc(14px * var(--ctx, 1))/1 system-ui, sans-serif; color: var(--tk-ink, var(--anm-ink)); background: var(--anm-soft); text-shadow: none; }
     .tk-more:hover { background: var(--anm-border); }
     .tk-subs { clear: both; margin: 8px 0 0; padding-left: 8px; border-left: 2px solid var(--anm-border); }
     .tk-subs[hidden] { display: none; }
     .tk-subs .tk { margin-bottom: 10px; }
     .tk-note { margin: 0; color: var(--tk-muted, var(--anm-muted)); }
     .talk.roll { overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-    .talk.ticker { overflow: auto hidden; display: flex; align-items: center; font-size: 13.5px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+    .talk.ticker { overflow: auto hidden; display: flex; align-items: center; font-size: calc(13.5px * var(--ctx, 1)); -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
     .talk.ticker[hidden] { display: none; }
     .ticker .reel { display: flex; flex: none; width: max-content; }
     .ticker .tk { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 44px 0 0; white-space: nowrap; }
-    .ticker .tk-who { font-size: 12.5px; } .ticker .tk-text { margin: 0; white-space: nowrap; }
-    .ticker .tk-meta { float: none; order: 3; margin: 0; font-size: 12.5px; }`
+    .ticker .tk-who { font-size: calc(12.5px * var(--ctx, 1)); } .ticker .tk-text { margin: 0; white-space: nowrap; }
+    .ticker .tk-meta { float: none; order: 3; margin: 0; font-size: calc(12.5px * var(--ctx, 1)); }`
 };
