@@ -42,7 +42,7 @@ Click the puzzle-piece icon to the right of the address bar, then click the pin 
 ### 4. Check it's working
 
 - Visit any news or recipe site. Where an ad used to be, you'll see a small card with the rabbit and a note like *"Your buddy tidied this ad away."* The number on the rabbit button counts blocked ad requests on that page.
-- Go to youtube.com. Instead of the usual home page you'll see a calm screen that asks *"What do you want to put on?"*. That's YouTube Focus. Click **Regular YouTube** at the top if you need the normal page for a moment.
+- Go to youtube.com. Instead of the usual home page you'll see a calm screen that asks *"What do you want to put on?"*. That's YouTube Focus. Click **Regular YouTube** at the top if you need the normal page for a moment. **🎯 Back to Focus**, beside the YouTube logo, brings it back.
 - Look at the right edge of any page for the small round icons (YouTube, Messenger, WhatsApp). Those are your pinned apps.
 - To change any of it, click the rabbit button, then **Customize everything**.
 

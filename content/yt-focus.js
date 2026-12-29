@@ -415,13 +415,20 @@ ANM.YTFocus = {
     this.placeChat();
     const c = document.documentElement.hasAttribute('data-anm-fp-low') && this.talk && !this.talk.hidden && this.talk.getBoundingClientRect();
     set('--low', c && c.width && c.left < left ? Math.max(0, Math.round(window.innerHeight - c.top + 8)) + 'px' : '0px');
-    // Both words sit at the same height, halfway down. Only pinned apps right in the middle move them, together.
+    // Both words sit at the same height, halfway down. Pinned apps next to one push it sideways, into the space
+    // left between them and the video. Only when it doesn't fit there do both words move above (or below) the apps.
     const mid = window.innerHeight / 2, gap = right < 72 ? 52 : 28; // ("Comments" stands upright in a thin space)
-    let y = mid;
+    const width = (sel) => { const t = document.createRange(); t.selectNodeContents(this.barRoot.querySelector(sel)); return t.getBoundingClientRect().width; };
+    let y = mid, inLeft = 0, inRight = 0;
     for (const dock of document.querySelectorAll('anm-apps-dock')) {
-      const d = dock.getBoundingClientRect();
-      if (d.width && d.top - gap < mid && d.bottom + gap > mid) y = d.top - gap > 90 ? d.top - gap : d.bottom + gap;
+      const d = dock.getBoundingClientRect(), onRight = d.left > window.innerWidth / 2;
+      if (!d.width || d.top - gap >= mid || d.bottom + gap <= mid || (onRight && this.chatStyle() === 'ticker')) continue; // (nothing is written there)
+      const taken = Math.ceil(onRight ? document.documentElement.clientWidth - d.left : d.right), word = width(onRight ? '.chat .hint' : '.back .hint');
+      if ((onRight ? right : left) - 8 - taken >= word + 10) { if (onRight) inRight = taken; else inLeft = taken; }
+      else y = d.top - gap > 90 ? d.top - gap : d.bottom + gap;
     }
+    set('--in-left', inLeft + 'px');
+    set('--in-right', inRight + 'px');
     if (c && c.width && c.left < left) y = Math.min(y, c.top - 30);
     set('--y', Math.round(y) + 'px');
   },
@@ -791,8 +798,9 @@ ANM.YTFocus = {
     this.page = page;
     this.ensureHost();
     this.visible = true;
+    clearInterval(this.backTimer);
     this.host.classList.remove('peek');
-    this.host.style.display = '';
+    this.moveHost('');
     document.documentElement.setAttribute('data-anm-focus', page);
     if (ANM.YouTube && ANM.YouTube.banner) ANM.YouTube.updateBanner();
 
@@ -844,14 +852,48 @@ ANM.YTFocus = {
     }
     this.visible = false;
     clearInterval(this.tick);
-    if (!this.host) return;
-    if (peeking && this.pageFor(location.pathname)) {
-      // "Regular YouTube" for a moment: just a small button to come back.
+    clearInterval(this.backTimer);
+    if (this.wantsBack(peeking)) {
+      this.ensureHost();
       this.host.classList.add('peek');
-      this.host.style.display = '';
-    } else {
+      this.placeBack();
+      this.backTimer = setInterval(() => this.placeBack(), 500); // YouTube draws its top bar late, and moves things around in it
+    } else if (this.host) {
       this.host.style.display = 'none';
     }
+  },
+
+  // Any regular YouTube page while Focus is on (the home page after "Regular YouTube", Subscriptions, a channel…)
+  // gets a small button back to it. Not a covered page, or a video in the clean player, which has its own way back.
+  wantsBack(peeking) {
+    if (!this.settings.ytFocusOn || this.covering || !(ANM.DEV_FORCE_YOUTUBE || /^(www\.)?youtube\.com$/.test(location.hostname))) return false;
+    return this.isWatchPage() ? !this.settings.ytFocusCleanPlayer : !!peeking || !this.pageFor(location.pathname);
+  },
+
+  // Beside YouTube's logo; only the 🎯 if that's all there's room for, or the bottom corner if there's none.
+  placeBack() {
+    const bar = document.querySelector('ytd-masthead'), pill = this.$('.back-pill');
+    this.host.style.display = bar || ANM.DEV_FORCE_YOUTUBE ? '' : 'none'; // (no top bar: a pop-up chat or the like)
+    const logo = bar && bar.querySelector('#logo'), l = logo && logo.getBoundingClientRect();
+    const search = bar ? [...bar.querySelectorAll('#center :is(form, input, button), #end')].map((n) => n.getBoundingClientRect()).filter((r) => r.width).map((r) => r.left) : [];
+    pill.classList.remove('small');
+    let ok = false;
+    if (l && l.width && l.bottom > 0) {
+      const end = Math.min(window.innerWidth, ...search), fits = () => l.right + 14 + pill.offsetWidth + 10 <= end;
+      ok = fits();
+      if (!ok) { pill.classList.add('small'); ok = fits(); }
+      if (!ok) pill.classList.remove('small');
+    }
+    this.moveHost(this.host.style.display, ok && [l.right + 14, l.top + l.height / 2 - pill.offsetHeight / 2]);
+  },
+
+  // (One at a time: the look's colours are on the same element.)
+  moveHost(display, at) {
+    const st = this.host.style;
+    st.display = display;
+    st.left = at ? Math.round(at[0]) + 'px' : '';
+    st.top = at ? Math.round(at[1]) + 'px' : '';
+    st.bottom = at ? 'auto' : '';
   },
 
   $(sel) { return this.root.querySelector(sel); },
@@ -877,7 +919,7 @@ ANM.YTFocus = {
           </div>
           <div class="links">
             <span class="clock" hidden></span>
-            <button type="button" class="link peek-btn" title="Show regular YouTube for now (the 🎯 Focus button brings this back)">Regular YouTube</button>
+            <button type="button" class="link peek-btn" title="Show regular YouTube for now (the 🎯 button at the top brings this back)">Regular YouTube</button>
             <button type="button" class="link gear" title="Focus settings" aria-label="Focus settings">${this.icon('sliders')}</button>
           </div>
         </header>
@@ -952,7 +994,7 @@ ${this.FIT_HTML}
 
         <div class="toast" role="status" hidden><span class="toast-text"></span><button type="button" class="undo">Undo</button></div>
       </div>
-      <button type="button" class="back-pill" title="Back to YouTube Focus">🎯 Focus</button>`;
+      <button type="button" class="back-pill" title="Back to YouTube Focus" aria-label="Back to YouTube Focus"><span aria-hidden="true">🎯</span><span class="back-text">Back to Focus</span></button>`;
     this.wrap = root.querySelector('.wrap');
     ANM.applyCardLook(this.wrap, this.settings);
     this.applyTheme();
@@ -960,7 +1002,10 @@ ${this.FIT_HTML}
     root.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => this.switchMode(b.dataset.mode)));
     this.$('.peek-btn').addEventListener('click', () => { if (!this.strictKind()) { this.peek = true; this.hide(true); } });
     this.wireStrict();
-    this.$('.back-pill').addEventListener('click', () => { this.peek = false; this.route(); });
+    this.$('.back-pill').addEventListener('click', () => { 
+      this.peek = false;
+      if (this.pageFor(location.pathname)) this.route(); else location.href = '/';
+    });
     this.$('.gear').addEventListener('click', () => this.openSettings());
     this.$('.clear').addEventListener('click', () => this.clearSearch());
     this.$('.q').addEventListener('input', () => this.paintClear());
@@ -2383,7 +2428,8 @@ ${this.FIT_HTML}
     .undo { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink); font-weight: 750; }
     .undo[hidden] { display: none; }
     .undo:focus-visible { outline: 3px solid var(--anm-bg); outline-offset: 1px; }
-    .back-pill { all: unset; cursor: pointer; padding: 10px 16px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
+    .back-pill.small .back-text { display: none; }
+    .back-pill { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--anm-accent); color: var(--anm-accent-ink);
       font: 750 calc(14px * var(--tx, 1))/1 var(--anm-font); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
     .back-pill:focus-visible { outline: 3px solid var(--anm-accent); outline-offset: 3px; }
 
@@ -2478,7 +2524,8 @@ ${this.FIT_HTML}
     .side:focus-visible { outline: none; }
     .hint { position: absolute; top: var(--y, 50%); left: 0; right: 0; transform: translateY(-50%); color: var(--anm-ink); font: 600 calc(13px * var(--tx, 1))/1.2 var(--anm-font);
       text-align: center; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
-    .chat .hint { left: -6px; right: 6px; }
+    .back .hint { left: var(--in-left, 0px); }
+    .chat .hint { left: -6px; right: max(6px, var(--in-right, 0px)); }
     :host(.slim) .chat .hint { writing-mode: vertical-rl; display: grid; place-items: center; }
     .side:is(:hover, :focus-visible) .hint, :host(.near-left) .back .hint, :host(.near-right) .chat .hint { opacity: 1; }
     .side:focus-visible .hint { text-decoration: underline; text-underline-offset: 3px; }
