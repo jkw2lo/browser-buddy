@@ -361,6 +361,16 @@ async function init() {
   loadApps();
   loadPageStats();
   loadToday();
+  checkUpdate();
+}
+
+// New code that Chrome hasn't started using yet: offer to finish the update.
+async function checkUpdate() {
+  if (!hasChrome || !(await ANM.Update.waiting())) return;
+  const page = tab && host ? tab.id : undefined;
+  $('updateNote').textContent = page === undefined ? 'Pages you have open need a refresh after.' : 'This page refreshes too. Other open pages need a refresh.';
+  $('update').hidden = false;
+  $('updateNow').addEventListener('click', () => ANM.Update.apply(page));
 }
 
 init();

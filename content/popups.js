@@ -13,6 +13,12 @@ ANM.Popups = {
   // Class/id/role hints that an element is a dialog or overlay.
   DIALOG_HINT: /modal|popup|pop-up|overlay|dialog|lightbox|interstitial|paywall|newsletter|subscribe|cookie|consent|gdpr|backdrop|takeover/i,
 
+  // Questions a site can't go on without: where you're shopping from, your age, its terms. Never hidden.
+  REGION_ASK: /\b(select|choose|change|confirm|pick|update|set|switch)\b.{0,50}\b(country|region|currency|language|location|shipping destination|store)\b|\b(ship(ping|s)?|deliver(y|ing|s)?) (to|destination|country|location)\b|\b(you('re| are)|you (seem|appear) to be) (visiting|browsing|shopping|located|in|from)\b/i,
+  AGE_ASK: /\b(18|19|21)\s?(\+|or (over|older)|years)|\b(over|at least|under|are you) (18|19|21)\b|\bage (verification|gate|check|restricted)\b|\b(verify|confirm|enter) your (age|date of birth|birth ?date)\b|\blegal (drinking|smoking|purchasing) age\b/i,
+  TERMS_ASK: /\b(accept|agree)\b.{0,60}\bterms\b|\bterms\b.{0,80}\b(accept|agree)\b/i,
+  OFFER: /newsletter|subscribe|\binbox\b|% ?off|discount|sign up (for|to|and)|first order/i,
+
   // A box asking you to log in: has the words, and somewhere to do it.
   LOGIN_TEXT: /\b(log ?in|sign ?in|sign ?up|create (an |your )?(free )?account|register)\b/i,
   LOGIN_WAYS: /continue with (google|apple|facebook|email|phone|microsoft)|sign (in|up) with|forgot (your )?(password|username)/i,
@@ -43,6 +49,7 @@ ANM.Popups = {
   wallText: '',               // words of the ad-block message we last hid, to catch it coming back
   hiddenNow: [],              // overlays currently hidden by us (for scroll unlocking)
   scrollFix: null,
+  lone: new WeakMap(),        // dark layers with nothing on top of them: when each was first seen
 
   start(ctx) {
     this.ctx = ctx;
@@ -51,6 +58,7 @@ ANM.Popups = {
       this[this.isIdle(e) ? 'lastIdleInput' : 'lastUserInput'] = Date.now();
       this.noteClick(e.composedPath());
     };
+    addEventListener('click', (e) => { if (e.isTrusted) this.openAsked(e.composedPath()); }, true);
     addEventListener('pointerdown', markInput, true);
     addEventListener('keydown', markInput, true);
     // On the click itself, not the press before it: the box (or its backdrop) would land on the button.
@@ -218,8 +226,92 @@ ANM.Popups = {
   releaseLogin() {
     const held = this.hiddenNow.filter((el) => el._anmKind === 'login' || el._anmKind === 'backdrop');
     if (!held.some((el) => el._anmKind === 'login')) return;
-    held.forEach((el) => { el._anmModal = false; }); // the site opens its own dialog again
+    held.forEach((el) => { el._anmDialogs = null; }); // the site opens its own dialog again
     this.restore(held[0], held.slice(1));
+  },
+
+  // A country, currency, age or terms question, with something to answer it with. (A newsletter box often
+  // mentions terms or shipping in passing, and cookie boxes their terms: those are still pop-ups.)
+  needsAnswer(nodes, text) {
+    const has = (sel) => nodes.some((n) => n.matches(sel) && this.visible(n));
+    if (text.length > 6000 || !has('button, select, a[href], input[type="button"], input[type="submit"], input[type="radio"], input[type="checkbox"], [role="button"]')) return false;
+    if (this.OFFER.test(text) && has('input[type="email"], input[type="tel"], input[name*="email" i], input[placeholder*="email" i]')) return false;
+    if (this.AGE_ASK.test(text)) return true;
+    if (/cookie/i.test(text)) return has('select') && this.REGION_ASK.test(text);
+    return this.REGION_ASK.test(text) || (this.TERMS_ASK.test(text) && !this.OFFER.test(text) && !has('input[type="password"], input[type="email"]'));
+  },
+
+  // You clicked something that opens a box we'd hidden earlier: that one you asked for.
+  openAsked(path) {
+    const by = path.find((n) => n.matches && n.matches('[data-target], [data-bs-target], [aria-controls], a[href^="#"]'));
+    if (!by) return;
+    const name = by.getAttribute('data-bs-target') || by.getAttribute('data-target') || by.getAttribute('aria-controls') || by.getAttribute('href');
+    const el = this.hiddenNow.find((n) => n.id && n._anmKind !== 'adwall' && n._anmKind !== 'backdrop' && `#${n.id}` === `#${name.replace(/^#/, '')}`);
+    if (el) this.restore(el);
+  },
+
+  // How much is written in a box, hidden or not.
+  words(el) {
+    let n = 0;
+    for (const k of [el, ...this.inside(el)]) {
+      if (/^(script|style|template|noscript)$/.test(k.localName)) continue;
+      for (const c of k.childNodes) if (c.nodeType === 3) n += c.data.trim().length;
+    }
+    return n;
+  },
+
+  // Some boxes open empty and are filled in a moment later. One we hid while it was still empty gets judged
+  // afresh once there's something in it: it may be asking which country you're in.
+  lookAgain() {
+    for (const el of [...this.hiddenNow]) {
+      if (!el._anmEmpty || !el.isConnected || el._anmKind === 'adwall' || this.words(el) < 20) continue;
+      const before = [...this.hiddenNow];
+      this.restore(el);
+      for (const n of before) if (!this.hiddenNow.includes(n)) this.userAllowed.delete(n);
+    }
+  },
+
+  // A box we hid that the site has just opened again. Its own way of showing it (a style, or a class that
+  // went away and came back) tells.
+  reopened(el) {
+    if (['adwall', 'backdrop', 'login', 'prompt', 'video', 'frame'].includes(el._anmKind)) return false;
+    const style = el.style.getPropertyValue('display');
+    if (style && style !== 'none') return true;
+    if (el.className !== el._anmClass) { el._anmLeft = true; return false; }
+    return !!el._anmLeft;
+  },
+
+  // Is there nothing at all in front of this dark layer? (A photo, a menu or a box you opened would be.)
+  nothingAbove(layer) {
+    const vw = innerWidth, vh = innerHeight;
+    for (const x of [30, vw * 0.25, vw / 2, vw * 0.75, vw - 30]) for (const y of [20, vh * 0.25, vh / 2, vh * 0.75, vh - 20]) {
+      const top = document.elementsFromPoint(x, y).find((n) => !this.ours(n));
+      if (top === layer || layer.contains(top)) continue;
+      // The site's own header can sit in front without being an answer to anything.
+      let box = top;
+      while (box && box !== document.body && getComputedStyle(box).position === 'static') box = box.parentElement;
+      if (box && box.offsetHeight < 240 && (box.closest('header, nav, [role="banner"], [role="navigation"]') || box.querySelector('nav') || (box.offsetHeight < 90 && box.offsetWidth < 260))) continue;
+      return false;
+    }
+    return true;
+  },
+
+  // A dark layer on its own. Usually its box is one we hid a moment before the layer appeared, or one that
+  // never turned up. Either way nothing on the page can be clicked, so once that's clear, take it away.
+  clearLone(layers, recentInput) {
+    const now = Date.now(), ours = this.hiddenNow.some((n) => n.isConnected && n._anmKind !== 'backdrop');
+    let cleared = false;
+    for (const el of layers) {
+      if (!this.nothingAbove(el)) { this.lone.delete(el); continue; }
+      if (!this.lone.has(el)) this.lone.set(el, now);
+      const wait = ours && !recentInput ? 0 : 2500; // a box you just asked for may still be on its way
+      // A see-through layer is often there to close an open menu when you click away: only clear up after ourselves.
+      const cs = getComputedStyle(el), rgb = cs.backgroundColor.match(/[\d.]+/g) || [];
+      if (wait && (rgb.length > 3 ? +rgb[3] : 1) * cs.opacity < 0.05) continue;
+      if (now - this.lone.get(el) >= wait) { this.hide(el, 'backdrop'); cleared = true; }
+      else setTimeout(() => this.scan(), 2600);
+    }
+    if (cleared) this.unlockScroll();
   },
 
   isLoginWall(nodes, text) {
@@ -286,6 +378,7 @@ ANM.Popups = {
     const text = this.textOf(el, nodes);
     if (ratio >= 0.01 && (this.isAdWall(text) || nodes.some((n) => n.matches(this.WALL_LINK)))) return 'adwall';
     if (wallOnly) return null;
+    if (ratio >= 0.01 && this.needsAnswer(nodes, text)) return null;
     const hints = (n) => `${n.localName.includes('-') || n.localName === 'dialog' ? n.localName : ''} ${n.id} ${typeof n.className === 'string' ? n.className : ''} ${n.getAttribute('role') || ''}` +
       (n.getAttribute('aria-modal') === 'true' ? ' dialog' : '');
     const hintSource = [el, ...nodes.filter((n) => n.matches('[class],[id],[role]')).slice(0, 12)].map(hints).join(' ');
@@ -298,8 +391,11 @@ ANM.Popups = {
     // A big, (nearly) empty, see-through layer: the dimmed backdrop behind a modal.
     if (ratio > 0.85 && text.trim().length < 3 && !nodes.some((n) => n.matches('img, video, iframe, canvas, svg'))) {
       const bg = cs.backgroundColor.match(/rgba?\(([^)]+)\)/);
-      const alpha = bg ? parseFloat(bg[1].split(',')[3] ?? '1') : 0;
+      // Solid black at half opacity is as see-through as half-clear black.
+      const alpha = (bg ? parseFloat(bg[1].split(',')[3] ?? '1') : 0) * parseFloat(cs.opacity);
       if (looksLikeDialog || (alpha > 0.05 && alpha < 0.98)) return 'backdrop';
+      // An invisible one still catches every click, so it goes too once we've hidden the box it came with.
+      if (alpha <= 0.05 && cs.pointerEvents !== 'none' && this.hiddenNow.some((n) => n.isConnected && n._anmKind !== 'backdrop')) return 'backdrop';
       return null;
     }
     if (ratio >= 0.05 && (this.isLoginWall(nodes, text) || ANM.Reddit.isLogin(el, nodes))) return 'login';
@@ -317,6 +413,9 @@ ANM.Popups = {
   },
 
   scan() {
+    this.hiddenNow = this.hiddenNow.filter((el) => el.isConnected || el._anmKind === 'adwall');
+    if (Date.now() - this.lastUserInput < 2500) for (const el of [...this.hiddenNow]) if (this.reopened(el)) this.restore(el);
+    this.lookAgain();
     // Sites often re-apply their scroll lock a moment after showing the overlay.
     if (this.hiddenNow.length && Date.now() - this.lastHideAt < 8000) this.unlockScroll();
     // …or put back the overlay itself, by resetting its style.
@@ -343,7 +442,7 @@ ANM.Popups = {
       if (recentIdle && kind === 'modal' && !this.NAG_TEXT.test(this.textOf(el, this.inside(el)))) { this.userAllowed.add(el); continue; }
       batch.push({ el, kind });
     }
-    if (!batch.some((b) => b.kind !== 'backdrop')) return; // never hide a lone backdrop
+    if (!batch.some((b) => b.kind !== 'backdrop')) { this.clearLone(batch.map((b) => b.el), recentInput); return; }
 
     const backdrops = batch.filter((b) => b.kind === 'backdrop').map((b) => b.el);
     const firmly = batch.some((b) => b.kind === 'adwall');
@@ -354,14 +453,16 @@ ANM.Popups = {
       this.hide(el, kind);
       this.ctx.bump('popups');
       if (this.ctx.settings.popupMode === 'dock') {
-        this.ctx.dock().add({
+        el._anmUndock = this.ctx.dock().add({
           kind: kind === 'video' ? 'Floating video' : kind === 'login' ? 'Log-in wall' : kind === 'prompt' ? 'Reddit prompt' : kind === 'adwall' ? 'Ad-block nag' : this.label(el),
           title: this.titleOf(el) || (kind === 'video' ? 'Auto-playing video in the corner' : ''),
-          actions: [{ label: 'Show', primary: true, run: () => this.restore(el, backdrops) }]
+          actions: [{ label: 'Show', primary: true, run: () => this.restore(el) }]
         });
       }
     }
     this.unlockScroll();
+    // The dark layer behind it, or its lock on the page, can turn up a little later.
+    for (const ms of [350, 900, 2000]) setTimeout(() => this.scan(), ms);
   },
 
   // Ad-block messages watch for their style being changed and change it back. A style inside a shadow
@@ -380,6 +481,9 @@ ANM.Popups = {
     el._anmKind = kind;
     this.lastHideAt = Date.now();
     el._anmPrevDisplay = [el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')];
+    el._anmClass = el.className;
+    el._anmLeft = false;
+    el._anmEmpty = this.words(el) < 20;
     el.setAttribute('data-anm-docked', '');
     el.querySelectorAll('video').forEach((v) => v.pause());
     if (!firmly || !this.hideFirmly(el)) el.style.setProperty('display', 'none', 'important');
@@ -387,30 +491,46 @@ ANM.Popups = {
     this.closeDialog(el);
   },
 
-  // While a <dialog> is open as a modal the rest of the page can't be clicked, even if it's hidden.
+  // While a <dialog> is open as a modal the rest of the page can't be clicked, even if it's hidden. The
+  // dialog can be the box itself, around it, or inside it.
   closeDialog(el) {
-    if (el.localName !== 'dialog' || !el.matches(':modal')) return;
-    el._anmModal = true;
-    el.close();
+    if (el._anmKind === 'backdrop' && el.localName !== 'dialog') return;
+    const open = (n) => n.localName === 'dialog' && n.matches(':modal');
+    const found = this.inside(el).filter(open);
+    for (let n = el; n; n = this.parent(n)) if (open(n)) found.push(n);
+    for (const n of found) {
+      el._anmDialogs = [...new Set([...(el._anmDialogs || []), n])];
+      n.close();
+    }
   },
 
-  restore(el, backdrops) {
+  // `layers`: the dark layers to bring back with it (all we've hidden, unless told).
+  restore(el, layers) {
     if (el._anmKind === 'adwall') {
       this.wallText = '';
       // The site may have swapped in a new copy since: bring back that one.
       if (!el.isConnected) el = this.hiddenNow.find((n) => n.isConnected && n._anmKind === 'adwall') || el;
     }
-    for (const n of [el, ...backdrops]) {
+    if (el._anmUndock) { el._anmUndock(); el._anmUndock = null; }
+    const siteStyle = el._anmKind !== 'adwall' && el.style.getPropertyValue('display');
+    if (siteStyle && siteStyle !== 'none') el._anmPrevDisplay = [siteStyle, '']; // the site has opened it again itself
+    const others = this.hiddenNow.some((n) => n !== el && n.isConnected && n._anmKind !== 'backdrop');
+    for (const n of [el, ...(layers || this.hiddenNow.filter((x) => x._anmKind === 'backdrop' && x !== el))]) {
       if (n._anmFirm) n._anmFirm.remove();
       const [value, priority] = n._anmPrevDisplay || ['', ''];
       if (value) n.style.setProperty('display', value, priority);
       else n.style.removeProperty('display');
       n.removeAttribute('data-anm-docked');
-      if (n._anmModal && n.isConnected && !n.open) { n._anmModal = false; n.showModal(); }
+      for (const d of n._anmDialogs || []) if (d.isConnected && !d.open && !d.closest('[data-anm-docked]')) d.showModal();
+      n._anmDialogs = null;
+      if (n._anmKind !== 'adwall') this.handled.delete(n);
       this.userAllowed.add(n);
       this.hiddenNow = this.hiddenNow.filter((x) => x !== n);
     }
-    if (!this.hiddenNow.length) this.relockScroll();
+    // Part of the same pop-up, hidden separately (a dialog and the box inside it): bring back all of it.
+    const part = this.hiddenNow.find((n) => n._anmKind !== 'adwall' && (n.contains(el) || el.contains(n)));
+    if (part) return this.restore(part, layers);
+    if (!others) this.relockScroll();
   },
 
   // Overlays usually freeze scrolling via overflow:hidden (or position:fixed) on <html>/<body>.
@@ -422,6 +542,14 @@ ANM.Popups = {
       const cs = getComputedStyle(n);
       if (cs.overflowY === 'hidden' || cs.overflow === 'hidden') n.style.setProperty('overflow', 'auto', 'important');
       if (cs.pointerEvents === 'none') n.style.setProperty('pointer-events', 'auto', 'important');
+    }
+    // Some switch off everything but their box. Only the main part of the page, not menus kept off to the side.
+    for (const n of document.querySelectorAll('[inert]')) {
+      if (this.ours(n) || this.hiddenNow.some((h) => h === n || h.contains(n))) continue;
+      const r = n.getBoundingClientRect();
+      if (!(n.parentElement === body || n.matches('main') || n.querySelector('main')) || r.width < innerWidth * 0.5 || r.height < innerHeight * 0.3) continue;
+      n.removeAttribute('inert');
+      fix.inert = [...(fix.inert || []), n];
     }
     if (getComputedStyle(body).position === 'fixed') {
       const top = parseInt(body.style.top || '0', 10) || 0;
@@ -438,6 +566,7 @@ ANM.Popups = {
       if (n.style.getPropertyPriority('overflow') === 'important') n.style.removeProperty('overflow');
       if (n.style.getPropertyPriority('pointer-events') === 'important') n.style.removeProperty('pointer-events');
     }
+    for (const n of this.scrollFix.inert || []) n.setAttribute('inert', '');
     if (this.scrollFix.fixedTop !== null) document.body.style.removeProperty('position');
     this.scrollFix = null;
   },

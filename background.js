@@ -1,6 +1,7 @@
 // Background service worker: keeps the network block rules in sync with settings,
 // opens tabs for pop-up windows you choose to open from the dock, and tallies lifetime stats.
-importScripts('shared/settings.js', 'shared/themes.js', 'tracking.js', 'apps.js', 'one-tab.js');
+importScripts('shared/settings.js', 'shared/update.js', 'shared/themes.js', 'tracking.js', 'apps.js', 'one-tab.js');
+ANM.Update.start();
 ANM.OneTab.start();
 ANM.Apps.start();
 
