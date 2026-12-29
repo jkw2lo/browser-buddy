@@ -141,9 +141,46 @@ ANM.lookTheme = function (id, settings) {
   return ANM.FOCUS_THEMES[id] || ANM.THEMES[id] || ANM.getTheme(settings.theme);
 };
 
-// The look YouTube Focus uses.
+// The look YouTube Focus uses, on your own background colour if you've picked one.
 ANM.focusTheme = function (settings) {
-  return ANM.lookTheme(settings.ytFocusTheme, settings);
+  const theme = ANM.lookTheme(settings.ytFocusTheme, settings);
+  return ANM.isHex(settings.ytPageBg) ? ANM.themeOn(theme, settings.ytPageBg) : theme;
+};
+
+// Colours as '#rrggbb'.
+ANM.isHex = (c) => /^#[0-9a-f]{6}$/i.test(c || '');
+ANM.hexRGB = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+ANM.mixHex = (a, b, share) => {
+  const y = ANM.hexRGB(b);
+  return '#' + ANM.hexRGB(a).map((v, i) => Math.round(v + (y[i] - v) * share).toString(16).padStart(2, '0')).join('');
+};
+// How well one shows up on the other: 1 (not at all) to 21 (black on white). 4.5 is comfortable for text.
+ANM.contrast = (a, b) => {
+  const lum = (hex) => {
+    const [r, g, bl] = ANM.hexRGB(hex).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+// A theme moved onto another background: its own text and accent where they still show up, otherwise
+// near-white or near-black.
+ANM.themeOn = function (theme, bg) {
+  const c = theme.colors;
+  if (bg.toLowerCase() === c.bg.toLowerCase()) return theme;
+  const plain = ANM.contrast('#f1f1f1', bg) >= ANM.contrast('#0f0f0f', bg) ? '#f1f1f1' : '#0f0f0f';
+  const ink = ANM.contrast(c.ink, bg) >= 4.5 ? c.ink : plain;
+  const keep = ANM.contrast(c.accent, bg) >= 2;
+  return {
+    ...theme,
+    colors: {
+      ...c, bg, ink,
+      muted: ANM.contrast(c.muted, bg) >= 4.5 ? c.muted : ANM.mixHex(ink, bg, 0.3),
+      surface: ANM.mixHex(bg, ink, 0.05), soft: ANM.mixHex(bg, ink, 0.1), border: ANM.mixHex(bg, ink, 0.2),
+      accent: keep ? c.accent : ink, accentInk: keep ? c.accentInk : bg
+    }
+  };
 };
 
 ANM.isDarkTheme = function (theme) {

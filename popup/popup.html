@@ -106,9 +106,14 @@
     <h2 id="themeLabel">Theme</h2>
     <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="themeLabel"></div>
     <h2>Give these their own look</h2>
-    <label class="line"><span class="what">Pinned apps</span><select id="appsTheme"></select></label>
+    <label class="line" id="appsThemeRow"><span class="what">Pinned apps</span><select id="appsTheme"></select></label>
     <label class="line"><span class="what">YouTube Focus</span><select id="ytFocusTheme"></select></label>
-    <label class="line"><span class="what">YouTube Focus videos</span><select id="ytCards"></select></label>
+    <div class="group" id="focusLook">
+      <label class="line"><span class="what">Video cards</span><select id="ytCards"></select></label>
+      <div class="line"><label class="what" for="ytPageBg">Page background</label><button type="button" class="text-btn" id="ytPageBgReset">Reset</button><input type="color" id="ytPageBg"></div>
+      <div class="line"><label class="what" for="ytCommentInk">Comment text</label><button type="button" class="text-btn" id="ytCommentInkReset">Reset</button><input type="color" id="ytCommentInk"></div>
+      <p class="note" id="ytInkNote" role="status" hidden>That text will be hard to read on this background.</p>
+    </div>
   </section>
 
   <button class="more" id="more"></button>

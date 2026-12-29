@@ -46,6 +46,15 @@
           <h2>YouTube Focus</h2>
           <p class="hint">A look of its own for the Focus screen and the clean player.</p>
           <div class="focus-looks" id="ytFocusLooks" role="radiogroup" aria-label="YouTube Focus look"></div>
+          <div class="snooze-row">
+            <label>Page background <input type="color" id="ytPageBg"></label>
+            <button type="button" class="link-btn" id="ytPageBgReset">Use the look's colour</button>
+          </div>
+          <div class="snooze-row">
+            <label>Comment text <input type="color" id="ytCommentInk"></label>
+            <button type="button" class="link-btn" id="ytCommentInkReset">Pick it for me</button>
+            <span class="snooze-note" id="ytInkNote" role="status" hidden>That text will be hard to read on this background.</span>
+          </div>
           <b class="fg-title">Video cards</b>
           <div class="focus-looks" id="ytCardLooks" role="radiogroup" aria-label="Video card look"></div>
           <div class="card-preview" id="ytCardPreview" role="img" aria-label="Preview of three video cards in this look"></div>
@@ -187,7 +196,7 @@
               <label class="mini-toggle" id="ytHideRecsRow"><input type="checkbox" id="ytFocusHideWatchRecs"> Hide "Up next" and end-of-video suggestions</label>
               <label class="mini-toggle"><input type="checkbox" id="ytFocusEndReturn"> Go back to Focus 10 seconds after a video ends (playlists finish first)</label>
               <label class="mini-toggle"><input type="checkbox" id="ytOneTab"> Keep YouTube to one tab</label>
-              <div class="snooze-row"><label>Fade the top bar away after <select id="ytFocusBarHide"></select></label></div>
+              <div class="snooze-row"><label>Show the top bar <select id="ytBarStay"></select></label></div>
             </details>
           </div>
         </div>
