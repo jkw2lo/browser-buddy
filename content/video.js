@@ -130,6 +130,7 @@ ANM.Video = {
       if (video) {
         video.muted = this.saved.muted;
         try { video.playbackRate = this.saved.rate || 1; } catch (e) {}
+        if (ANM.YTFocus && ANM.YTFocus.adEnded) ANM.YTFocus.adEnded(video);
         // After a fast-forwarded ad the real video sometimes sits paused at 0:00. Nudge it once.
         const v = video;
         setTimeout(() => {
