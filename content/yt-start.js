@@ -7,33 +7,85 @@ var ANM = globalThis.ANM || (globalThis.ANM = {});
 
 ANM.YTStart = {
   START_WAIT: 700, // YouTube gets this long to start it itself
+  LOAD_WAIT: 3000, // ...and this long if it's still loading
+  START_TRIES: 4,
+  SWAP_WAIT: 15e3, // a new video's picture arrives within this long of its address
+  STARTED_MS: 1000, // played this long: it started, so a pause after that is yours
 
   watchStart() {
     setInterval(() => this.startStuck(), 250);
-    for (const ev of ['pointerdown', 'keydown', 'click']) window.addEventListener(ev, (e) => this.soundOn(e), true);
+    for (const ev of ['pointerdown', 'keydown', 'click']) window.addEventListener(ev, (e) => { this.noteTouch(e); this.soundOn(e); }, true);
+  },
+
+  // You pressed play/pause (or anything on the player) yourself: whatever it does now is your choice.
+  noteTouch(e) {
+    if (!e.isTrusted || this.quiet) return;
+    const t = e.target instanceof Element ? e.target : null;
+    if (e.type === 'keydown' ? /^( |k|MediaPlayPause|MediaPause|MediaStop)$/i.test(e.key) && !(t && t.closest('input, textarea, [contenteditable]')) : t && t.closest('#movie_player')) this.startTouched = true;
+  },
+
+  startFresh(id) {
+    this.startId = id;
+    this.startAt = Date.now();
+    this.startTouched = this.afterAd = false;
+    this.startTries = this.stuckSince = this.playedMs = 0;
+  },
+
+  // An ad just ended (video.js). Turning the sound back on makes Chrome pause the video if you haven't
+  // clicked anything yet, so treat it as one that still has to start.
+  adEnded(v) {
+    this.startFresh(this.isWatchPage() ? new URLSearchParams(location.search).get('v') : '');
+    this.afterAd = true;
+    if (v.paused) this.stuckSince = 1; // no need to wait
+    this.startStuck();
   },
 
   startStuck() {
-    if (this.quiet) return this.paintQuiet();
+    if (this.quiet) this.paintQuiet();
     const s = this.settings, id = this.isWatchPage() ? new URLSearchParams(location.search).get('v') : '';
-    const p = s && s.ytFocusOn && id && id !== this.startTried && document.querySelector('ytd-watch-flexy #movie_player');
+    if (id !== this.startId) this.startFresh(id);
+    const p = s && id && document.querySelector('ytd-watch-flexy #movie_player');
     const v = p && p.querySelector('video');
-    const stuck = v && v.paused && !v.ended && v.readyState >= 3 && p.classList.contains('unstarted-mode') && !this.covering &&
-      document.visibilityState === 'visible' && !p.classList.contains('ad-showing') && !p.classList.contains('ad-interrupting');
+    if (!v || p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting')) { this.stuckSince = 0; return; }
+    // Going from one video to the next, the old one can play on for a moment under the new address.
+    const src = v.currentSrc || v.src;
+    if (src !== this.startSrc) {
+      this.startSrc = src;
+      if (Date.now() - this.startAt < this.SWAP_WAIT) this.startFresh(id);
+    }
+    if (!v.paused && v.currentTime !== this.lastTime) this.playedMs += 250;
+    this.lastTime = v.currentTime;
+    const unstarted = p.classList.contains('unstarted-mode') || this.playedMs < this.STARTED_MS;
+    const stuck = v.paused && !v.ended && unstarted && (s.ytFocusOn || this.afterAd) && !this.startTouched && !this.starting &&
+      !this.covering && this.startTries < this.START_TRIES && document.visibilityState === 'visible';
     if (!stuck) { this.stuckSince = 0; return; }
     if (!this.stuckSince) this.stuckSince = Date.now();
-    if (Date.now() - this.stuckSince < this.START_WAIT) return;
-    this.startTried = id;
+    if (Date.now() - this.stuckSince < (v.readyState >= 3 ? this.START_WAIT : this.LOAD_WAIT)) return;
     this.stuckSince = 0;
-    this.startVideo(v);
+    this.starting = true;
+    this.startVideo(v, p, ++this.startTries).finally(() => { this.starting = false; });
   },
 
-  async startVideo(v) {
-    try { await v.play(); return; } catch (e) { if (e.name !== 'NotAllowedError' || v.muted || this.covering) return; }
-    v.muted = true;
-    try { await v.play(); } catch (e) { v.muted = false; return; }
-    this.quiet = v;
-    this.paintQuiet();
+  async startVideo(v, p, tries) {
+    const press = () => { const b = p.querySelector('.ytp-play-button'); if (b) b.click(); };
+    if (!v.currentSrc && !v.src) return press(); // YouTube hasn't loaded anything: only its own button does that
+    // play() can wait forever on a video with nothing loaded: move on to the next try after a while.
+    const play = () => Promise.race([v.play(), new Promise((ok, no) => setTimeout(() => no(new Error('slow')), 4000))]);
+    const id = this.startId;
+    try {
+      await play();
+    } catch (e) {
+      if (this.covering || this.startTouched || id !== this.startId) return;
+      if (e.name === 'NotAllowedError' && !v.muted) {
+        v.muted = true;
+        try { await play(); } catch (e2) { if (v.paused) v.muted = false; return; }
+        this.quiet = v;
+        this.paintQuiet();
+      } else if (tries > 1 && v.paused) {
+        // play() keeps being interrupted: press YouTube's own play button.
+        press();
+      }
+    }
   },
 
   // Your first click or key. If it lands on the picture (or on mute) it only turns the sound on, rather
@@ -51,6 +103,7 @@ ANM.YTStart = {
     this.quiet = null;
     this.paintQuiet();
     v.muted = false;
+    if (ANM.Video && ANM.Video.inAd) ANM.Video.saved.muted = false; // an ad is playing: sound comes back after it
     const t = e.target instanceof Element ? e.target : null;
     if (e.type === 'keydown') {
       if (e.key.toLowerCase() === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && !(t && t.closest('input, textarea, [contenteditable]'))) {
